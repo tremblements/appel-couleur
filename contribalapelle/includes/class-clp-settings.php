@@ -57,6 +57,7 @@ class CLP_Settings
         add_action('admin_menu', array(__CLASS__, 'add_menu'));
         add_action('admin_init', array(__CLASS__, 'register_settings'));
         add_action('wp_ajax_clp_admin_test_ha', array(__CLASS__, 'test_helloasso'));
+        add_action('wp_ajax_clp_admin_test_dropbox', array(__CLASS__, 'test_dropbox'));
         add_action('wp_ajax_clp_admin_regen_codes', array(__CLASS__, 'regen_codes'));
         add_action('admin_post_clp_admin_dropbox_exchange', array(__CLASS__, 'dropbox_exchange'));
         add_action('admin_post_clp_admin_new_call', array(__CLASS__, 'new_call'));
@@ -177,13 +178,18 @@ class CLP_Settings
 
     /**
      * Remplace {theme} et {appel} dans un texte affichable ou un e-mail.
+     * {theme} = « Nom de l'appel affiché » (repli sur le code du thème si vide).
      */
     public static function apply_placeholders(string $text, ?string $theme = null): string
     {
         $theme = $theme !== null && $theme !== '' ? $theme : self::current_theme();
+        $label = self::appel_label();
+        if (trim($label) === '') {
+            $label = $theme;
+        }
         return str_replace(
             array('{theme}', '{appel}'),
-            array($theme, self::appel_label()),
+            array($label, $label),
             $text
         );
     }
@@ -294,6 +300,15 @@ class CLP_Settings
         }
         wp_safe_redirect($base);
         exit;
+    }
+
+    public static function test_dropbox(): void
+    {
+        check_ajax_referer('clp_admin_test_dropbox', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json(array('success' => false, 'message' => 'Accès refusé.'), 403);
+        }
+        wp_send_json(CLP_Dropbox::test_connection());
     }
 
     public static function regen_codes(): void
@@ -681,7 +696,7 @@ class CLP_Settings
             <pre>[contribalapelle theme="purple"]
 [clp_verification_depot theme="purple"]
 [clp_preselection theme="purple"]</pre>
-            <p>La variable <code>{theme}</code> (et <code>{appel}</code>) est disponible dans tous les textes affichés et les e-mails.</p>
+            <p>Dans tous les textes affichés et les e-mails, la variable <code>{theme}</code> (alias <code>{appel}</code>) est remplacée par le <strong>nom affiché de l'appel</strong>.</p>
 
             <h2>Appels existants</h2>
             <table class="widefat striped">
@@ -731,7 +746,7 @@ class CLP_Settings
                         <th scope="row"><label for="clp-new-theme">Code de l'appel (thème)</label></th>
                         <td>
                             <input type="text" class="regular-text" id="clp-new-theme" name="new_theme" placeholder="ex. : vert" required>
-                            <p class="description">Minuscules, chiffres, tirets (ex. <code>purple</code>, <code>appel-14</code>). Sert pour le dossier Dropbox <code>Depots-&lt;code&gt;/</code>, les shortcodes <code>theme="..."</code> et la variable <code>{theme}</code>. <strong>Non modifiable ensuite</strong> (supprimer puis recréer l'appel).</p>
+                            <p class="description">Minuscules, chiffres, tirets (ex. <code>purple</code>, <code>appel-14</code>). Sert pour le dossier Dropbox <code>Depots-&lt;code&gt;/</code>, les shortcodes <code>theme="..."</code> (la variable <code>{theme}</code> affiche, elle, le nom affiché de l'appel). <strong>Non modifiable ensuite</strong> (supprimer puis recréer l'appel).</p>
                         </td>
                     </tr>
                     <tr>
@@ -782,6 +797,28 @@ class CLP_Settings
                 </table>
                 <?php submit_button(); ?>
             </form>
+            <p>
+                <button type="button" class="button" id="clp-test-dropbox">Tester la connexion Dropbox</button>
+                <span id="clp-test-dropbox-result" style="margin-left:0.5em;"></span>
+            </p>
+            <p class="description">Le test lit la configuration <strong>enregistrée</strong> ci-dessus : cliquez d'abord sur « Enregistrer les modifications » de cette section Dropbox. Appel testé : <code>users/get_current_account</code> (aucun fichier envoyé).</p>
+            <script>
+            (function () {
+                var btn = document.getElementById('clp-test-dropbox');
+                var out = document.getElementById('clp-test-dropbox-result');
+                if (!btn) { return; }
+                btn.addEventListener('click', function () {
+                    out.textContent = 'Test en cours…';
+                    var fd = new FormData();
+                    fd.append('action', 'clp_admin_test_dropbox');
+                    fd.append('nonce', <?php echo wp_json_encode(wp_create_nonce('clp_admin_test_dropbox')); ?>);
+                    fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>, { method: 'POST', body: fd, credentials: 'same-origin' })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) { out.textContent = data.message || 'Erreur inconnue.'; })
+                        .catch(function () { out.textContent = 'Erreur réseau.'; });
+                });
+            })();
+            </script>
 
             <h2>Échanger un code OAuth Dropbox (usage unique)</h2>
             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
@@ -829,7 +866,7 @@ class CLP_Settings
                         <td>
                             <code><?php echo esc_html($theme); ?></code>
                             <input type="hidden" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][<?php echo esc_attr($theme); ?>][appel_name]" value="<?php echo esc_attr($theme); ?>">
-                            <p class="description">Dossier Dropbox créé pour cet appel : <code>Depots-<?php echo esc_html($theme); ?>/</code> (un sous-dossier par catégorie). Microcodes : <code>[contribalapelle theme="<?php echo esc_attr($theme); ?>"]</code>, <code>[clp_verification_depot theme="<?php echo esc_attr($theme); ?>"]</code>, <code>[clp_preselection theme="<?php echo esc_attr($theme); ?>"]</code>. Variable <code>{theme}</code> disponible dans les textes et e-mails. Non modifiable (supprimer/recréer l'appel pour changer de code).</p>
+                            <p class="description">Dossier Dropbox créé pour cet appel : <code>Depots-<?php echo esc_html($theme); ?>/</code> (un sous-dossier par catégorie). Microcodes : <code>[contribalapelle theme="<?php echo esc_attr($theme); ?>"]</code>, <code>[clp_verification_depot theme="<?php echo esc_attr($theme); ?>"]</code>, <code>[clp_preselection theme="<?php echo esc_attr($theme); ?>"]</code>. Variable <code>{theme}</code> = « Nom de l'appel affiché » dans les textes et e-mails. Non modifiable (supprimer/recréer l'appel pour changer de code).</p>
                         </td>
                     </tr>
                     <tr>
@@ -892,7 +929,7 @@ class CLP_Settings
                         'notice_avant' => "Message avant l'ouverture — {date} = date d'ouverture",
                         'notice_clos' => 'Message après la clôture — {date} = date de clôture',
                         'notice_rien' => "Message si aucune fenêtre de dépôt n'est configurée",
-                        'msg_verify_ok' => "Message après vérification réussie — {appel} = nom de l'appel affiché",
+                        'msg_verify_ok' => "Message après vérification réussie — {theme} ou {appel} = nom de l'appel affiché",
                     );
                     foreach ($clp_text_fields as $key => $label) : ?>
                     <tr>

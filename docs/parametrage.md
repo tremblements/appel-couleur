@@ -11,8 +11,8 @@ Chaque appel est créé dans **Réglages → Contribalapelle** (liste des appels
 - nommer le dossier Dropbox de l'appel : `Depots-<theme>/` (un sous-dossier par catégorie) ;
 - paramétrer les microcodes : `[contribalapelle theme="purple"]`, `[clp_verification_depot theme="purple"]`,
   `[clp_preselection theme="purple"]` (attribut facultatif s'il n'existe qu'un seul appel) ;
-- la variable `{theme}` dans tous les textes affichés et e-mails (avec `{appel}` = nom affiché, et `{date}`
-  dans les messages de fenêtre) ;
+- la variable `{theme}` dans tous les textes affichés et e-mails : elle affiche le **nom affiché de l'appel**
+  (alias `{appel}` ; `{date}` dans les messages de fenêtre) ;
 - le journal des opérations propre à chaque appel (menu **Contribalapelle**, sélecteur d'appel en haut,
   journal paginé 50 entrées par page).
 
@@ -47,7 +47,7 @@ Tous les intitulés de boutons et messages de la page publique sont modifiables 
 | Bouton « Vérification dépôt » | `Vérification dépôt` | Microcode `[clp_verification_depot]` — **même taille** que le bouton principal |
 | Boutons du formulaire | `Vérifier mon inscription`, `Continuer`, `Valider le dépôt`, `Envoyer la vérification` | Étapes du dépôt et de la vérification |
 | Messages de fenêtre | `Dépôt ouvert jusqu'au {date}.` / `Le dépôt n'est pas encore ouvert. Ouverture le {date} (heure de Paris).` / `La période de dépôt est close depuis le {date} (heure de Paris).` / `La période de dépôt n'est pas configurée pour le moment.` | `{date}` = date formatée (ex. 12/12/2026 à 23:59) |
-| Message après vérification réussie | `Vous êtes bien inscrit à cet appel {appel}.` | `{appel}` = « Nom de l'appel affiché », `{theme}` = code de l'appel |
+| Message après vérification réussie | `Vous êtes bien inscrit à cet appel {appel}.` | `{theme}` (alias `{appel}`) = « Nom de l'appel affiché » |
 
 ## 3. HelloAsso (vérification des tickets)
 
@@ -76,6 +76,10 @@ déposant s'identifie par e-mail. Si plusieurs billets ont été achetés avec l
 désigne le premier billet non encore déposé.
 
 ## 4. Dropbox (commun à tous les appels)
+
+Bouton **« Tester la connexion Dropbox »** (sous le formulaire Dropbox de la liste des appels) : vérifie la
+configuration enregistrée via un appel léger `users/get_current_account` (aucun fichier envoyé) et affiche le
+compte connecté ou l'erreur exacte (401/403 = jeton refusé → refaire l'échange OAuth).
 
 La configuration Dropbox (Access Token / App key / App secret / Refresh token + échange OAuth) est **commune à
 tous les appels** : elle se règle une seule fois sur la page liste (**Réglages → Contribalapelle**, section

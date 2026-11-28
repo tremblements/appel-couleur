@@ -154,4 +154,35 @@ class CLP_Dropbox
             'body' => json_decode(wp_remote_retrieve_body($response), true),
         );
     }
+
+    /**
+     * Test de connexion Dropbox (appel léger users/get_current_account).
+     * Utilise la config GLOBALE (commune à tous les appels).
+     */
+    public static function test_connection(): array
+    {
+        $g = CLP_Settings::global_settings();
+        if ($g['dropbox_token'] === '' && $g['dropbox_client_id'] === '') {
+            return array('success' => false, 'message' => 'Aucune configuration Dropbox : remplissez « Access Token » ou « App key / App secret / Refresh token » (section Dropbox de la liste des appels).');
+        }
+        $response = self::call('https://api.dropboxapi.com/2/users/get_current_account', array(
+            'timeout' => 20,
+            'headers' => array('Content-Type' => 'application/json'),
+            'body' => 'null',
+        ));
+        if ($response['error'] !== '') {
+            return array('success' => false, 'message' => 'Erreur réseau : ' . $response['error']);
+        }
+        if ($response['code'] === 401 || $response['code'] === 403) {
+            return array('success' => false, 'message' => 'Jeton refusé par Dropbox (HTTP ' . $response['code'] . ') : régénérez l\'Access Token, ou refaites l\'échange OAuth pour obtenir un refresh token (renouvellement automatique permanent).');
+        }
+        if ($response['code'] >= 200 && $response['code'] < 300 && is_array($response['body'])) {
+            $name = isset($response['body']['name']['display_name']) ? (string) $response['body']['name']['display_name'] : '';
+            $email = isset($response['body']['email']) ? (string) $response['body']['email'] : '';
+            $account_id = isset($response['body']['account_id']) ? (string) $response['body']['account_id'] : '';
+            return array('success' => true, 'message' => 'Connexion OK — compte « ' . trim($name . ' <' . $email . '>') . ' »' . ($account_id !== '' ? ' (' . $account_id . ')' : '') . '. L\'app est bien autorisée.');
+        }
+        $summary = is_array($response['body']) && isset($response['body']['error_summary']) ? (string) $response['body']['error_summary'] : '';
+        return array('success' => false, 'message' => 'Échec (HTTP ' . $response['code'] . ')' . ($summary !== '' ? ' : ' . $summary : '.'));
+    }
 }

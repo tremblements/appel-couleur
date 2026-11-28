@@ -80,7 +80,8 @@ est rangé dans Dropbox après vérification du ticket.
    ```
 
    Si un seul appel existe, l'attribut `theme` est facultatif. Dans tous les textes affichés et les e-mails,
-   les variables `{theme}` (code de l'appel) et `{appel}` (nom affiché) sont remplacées automatiquement.
+   la variable `{theme}` (alias `{appel}`) est remplacée par le **nom affiché de l'appel**
+   (« Nom de l'appel affiché » des réglages de l'appel).
 
    | Shortcode | Rôle |
    | --- | --- |

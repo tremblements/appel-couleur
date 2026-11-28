@@ -5,9 +5,13 @@ if (!defined('ABSPATH')) {
 
 class CLP_Settings
 {
-    const OPTION_KEY = 'clp_settings';
+    const OPTION_KEY = 'clp_calls'; // option : array( <theme> => array(réglages de l'appel) )
+    const LEGACY_OPTION_KEY = 'clp_settings'; // ancien stockage mono-appel (migration auto)
     const SETTINGS_GROUP = 'clp_settings_group';
     const SETTINGS_PAGE = 'contribalapelle';
+
+    /** @var string|null Thème de l'appel courant dans la requête */
+    private static $current_theme = null;
 
     public static function init(): void
     {
@@ -16,6 +20,112 @@ class CLP_Settings
         add_action('wp_ajax_clp_admin_test_ha', array(__CLASS__, 'test_helloasso'));
         add_action('wp_ajax_clp_admin_regen_codes', array(__CLASS__, 'regen_codes'));
         add_action('admin_post_clp_admin_dropbox_exchange', array(__CLASS__, 'dropbox_exchange'));
+        add_action('admin_post_clp_admin_new_call', array(__CLASS__, 'new_call'));
+        add_action('admin_post_clp_admin_delete_call', array(__CLASS__, 'delete_call'));
+        self::migrate();
+    }
+
+    /**
+     * Migration : l'ancien réglage mono-appel (clp_settings) devient un appel
+     * dont le thème est le « nom de l'appel » nettoyé.
+     */
+    public static function migrate(): void
+    {
+        $calls = get_option(self::OPTION_KEY, null);
+        if (is_array($calls) && $calls !== array()) {
+            return;
+        }
+        $legacy = get_option(self::LEGACY_OPTION_KEY, array());
+        if (!is_array($legacy) || $legacy === array()) {
+            return;
+        }
+        $theme = self::sanitize_code((string) ($legacy['appel_name'] ?? ''));
+        if ($theme === '') {
+            $theme = 'appel';
+        }
+        $legacy['theme'] = $theme;
+        $legacy['appel_name'] = $theme;
+        update_option(self::OPTION_KEY, array($theme => $legacy));
+    }
+
+    public static function sanitize_code(string $code): string
+    {
+        $code = strtolower(trim($code));
+        $code = preg_replace('/[^a-z0-9_-]+/', '-', $code);
+        $code = is_string($code) ? trim($code, '-') : '';
+        return substr($code, 0, 64);
+    }
+
+    public static function calls_raw(): array
+    {
+        $saved = get_option(self::OPTION_KEY, array());
+        return is_array($saved) ? $saved : array();
+    }
+
+    /**
+     * Tous les appels déclarés, chacun complété par les valeurs par défaut.
+     * @return array<string, array>
+     */
+    public static function calls(): array
+    {
+        $out = array();
+        foreach (self::calls_raw() as $theme => $call) {
+            $theme = self::sanitize_code((string) $theme);
+            if ($theme === '' || !is_array($call)) {
+                continue;
+            }
+            $call['theme'] = $theme;
+            $out[$theme] = array_merge(self::defaults(), $call);
+        }
+        return $out;
+    }
+
+    public static function theme_exists(string $theme): bool
+    {
+        $theme = self::sanitize_code($theme);
+        return $theme !== '' && isset(self::calls()[$theme]);
+    }
+
+    public static function set_current(string $theme): void
+    {
+        $theme = self::sanitize_code($theme);
+        if ($theme !== '') {
+            self::$current_theme = $theme;
+        }
+    }
+
+    public static function current_theme(): string
+    {
+        if (self::$current_theme !== null && self::$current_theme !== '') {
+            return self::$current_theme;
+        }
+        $calls = self::calls();
+        return $calls !== array() ? (string) array_key_first($calls) : '';
+    }
+
+    public static function update_call(string $theme, array $values): void
+    {
+        $theme = self::sanitize_code($theme);
+        if ($theme === '') {
+            return;
+        }
+        $calls = self::calls_raw();
+        $values['theme'] = $theme;
+        $calls[$theme] = $values;
+        update_option(self::OPTION_KEY, $calls);
+    }
+
+    /**
+     * Remplace {theme} et {appel} dans un texte affichable ou un e-mail.
+     */
+    public static function apply_placeholders(string $text, ?string $theme = null): string
+    {
+        $theme = $theme !== null && $theme !== '' ? $theme : self::current_theme();
+        return str_replace(
+            array('{theme}', '{appel}'),
+            array($theme, self::appel_label()),
+            $text
+        );
     }
 
     public static function dropbox_exchange(): void
@@ -26,7 +136,10 @@ class CLP_Settings
         }
         $base = admin_url('options-general.php?page=contribalapelle');
         $code = isset($_POST['oauth_code']) ? sanitize_text_field(wp_unslash($_POST['oauth_code'])) : '';
-        $s = self::get();
+        self::set_current(isset($_POST['theme']) ? sanitize_text_field(wp_unslash($_POST['theme'])) : '');
+        $theme = self::current_theme();
+        $base .= '&theme=' . rawurlencode($theme);
+        $s = self::get($theme !== '' ? $theme : null);
         $client_id = !empty($s['dropbox_client_id']) ? (string) $s['dropbox_client_id']
             : (isset($_POST['client_id']) ? sanitize_text_field(wp_unslash($_POST['client_id'])) : '');
         $client_secret = !empty($s['dropbox_client_secret']) ? (string) $s['dropbox_client_secret']
@@ -57,12 +170,12 @@ class CLP_Settings
             wp_safe_redirect($base . '&clp_msg=' . rawurlencode("Réponse sans refresh_token : vérifiez que l'URL d'autorisation contenait token_access_type=offline, et que le code n'a pas déjà été utilisé."));
             exit;
         }
-        $settings = self::get();
+        $settings = self::get($theme !== '' ? $theme : null);
         $settings['dropbox_client_id'] = $client_id;
         $settings['dropbox_client_secret'] = $client_secret;
         $settings['dropbox_refresh_token'] = (string) $body['refresh_token'];
         $settings['dropbox_token'] = '';
-        update_option(self::OPTION_KEY, $settings);
+        self::update_call($theme, $settings);
         if (!empty($body['access_token'])) {
             set_transient('clp_dropbox_access_token', (string) $body['access_token'], 14000);
         }
@@ -70,9 +183,64 @@ class CLP_Settings
         exit;
     }
 
+    public static function new_call(): void
+    {
+        check_admin_referer('clp_admin_new_call');
+        if (!current_user_can('manage_options')) {
+            wp_die('Accès refusé.');
+        }
+        $base = admin_url('options-general.php?page=' . self::SETTINGS_PAGE);
+        $code = isset($_POST['new_theme']) ? self::sanitize_code(sanitize_text_field(wp_unslash($_POST['new_theme']))) : '';
+        $label = isset($_POST['new_label']) ? sanitize_text_field(wp_unslash($_POST['new_label'])) : '';
+        if ($code === '') {
+            wp_safe_redirect($base . '&clp_msg=' . rawurlencode('Indiquez un code de thème (lettres, chiffres, tirets, ex. « purple »).'));
+            exit;
+        }
+        if (self::theme_exists($code)) {
+            wp_safe_redirect($base . '&clp_msg=' . rawurlencode("Un appel « {$code} » existe déjà : choisissez un autre code."));
+            exit;
+        }
+        // Le nouvel appel reprend les identifiants du premier appel (Dropbox, API HelloAsso) : à ajuster ensuite.
+        $calls = self::calls();
+        $template = $calls !== array() ? reset($calls) : self::defaults();
+        $call = array_merge(self::defaults(), is_array($template) ? $template : array());
+        $call['theme'] = $code;
+        $call['appel_name'] = $code;
+        $call['appel_label'] = $label !== '' ? $label : $code;
+        $call['window_open'] = '';
+        $call['window_close'] = '';
+        $call['helloasso_form_slug'] = '';
+        $call['test_ids'] = '';
+        $raw = self::calls_raw();
+        $raw[$code] = $call;
+        update_option(self::OPTION_KEY, $raw);
+        wp_safe_redirect($base . '&theme=' . rawurlencode($code) . '&clp_msg=' . rawurlencode("Appel « {$code} » créé : réglez sa fenêtre, sa billetterie HelloAsso et ses textes."));
+        exit;
+    }
+
+    public static function delete_call(): void
+    {
+        check_admin_referer('clp_admin_delete_call');
+        if (!current_user_can('manage_options')) {
+            wp_die('Accès refusé.');
+        }
+        $base = admin_url('options-general.php?page=' . self::SETTINGS_PAGE);
+        $theme = isset($_POST['theme']) ? self::sanitize_code(sanitize_text_field(wp_unslash($_POST['theme']))) : '';
+        if ($theme !== '' && self::theme_exists($theme)) {
+            $raw = self::calls_raw();
+            unset($raw[$theme]);
+            update_option(self::OPTION_KEY, $raw);
+            CLP_DB::purge_theme($theme);
+            CLP_DB::log('admin', '', 'success', 'suppression-appel', 'appel « ' . $theme . ' » et ses données supprimés', $theme);
+        }
+        wp_safe_redirect($base);
+        exit;
+    }
+
     public static function regen_codes(): void
     {
         check_ajax_referer('clp_admin_regen_codes', 'nonce');
+        self::set_current(isset($_POST['theme']) ? sanitize_text_field(wp_unslash($_POST['theme'])) : '');
         if (!current_user_can('manage_options')) {
             wp_send_json(array('success' => false, 'message' => 'Accès refusé.'), 403);
         }
@@ -86,6 +254,7 @@ class CLP_Settings
     public static function test_helloasso(): void
     {
         check_ajax_referer('clp_admin_test_ha', 'nonce');
+        self::set_current(isset($_POST['theme']) ? sanitize_text_field(wp_unslash($_POST['theme'])) : '');
         if (!current_user_can('manage_options')) {
             wp_send_json(array('success' => false, 'message' => 'Accès refusé.'), 403);
         }
@@ -144,6 +313,7 @@ class CLP_Settings
     public static function defaults(): array
     {
         return array(
+            'theme' => '',
             'appel_name' => 'appel',
             'appel_label' => '',
             'window_open' => '',
@@ -196,13 +366,21 @@ class CLP_Settings
         );
     }
 
-    public static function get(): array
+    public static function get(?string $theme = null): array
     {
-        $saved = get_option(self::OPTION_KEY, array());
-        if (!is_array($saved)) {
-            $saved = array();
+        $calls = self::calls();
+        if ($theme === null || $theme === '') {
+            $theme = self::current_theme();
         }
-        return array_merge(self::defaults(), $saved);
+        $theme = self::sanitize_code((string) $theme);
+        if ($theme === '' || !isset($calls[$theme])) {
+            $theme = $calls !== array() ? (string) array_key_first($calls) : '';
+        }
+        if ($theme !== '' && isset($calls[$theme])) {
+            return $calls[$theme];
+        }
+        $defaults = self::defaults();
+        return $defaults;
     }
 
     /**
@@ -297,7 +475,8 @@ class CLP_Settings
     public static function dropbox_root(): string
     {
         $settings = self::get();
-        $name = preg_replace('/[^A-Za-z0-9_-]/', '-', (string) $settings['appel_name']);
+        $name = (string) ($settings['theme'] !== '' ? $settings['theme'] : $settings['appel_name']);
+        $name = preg_replace('/[^A-Za-z0-9_-]/', '-', $name);
         if (!is_string($name) || trim($name, '-') === '') {
             $name = 'appel';
         }
@@ -325,10 +504,26 @@ class CLP_Settings
 
     public static function sanitize($input): array
     {
-        $clean = self::defaults();
+        $clean = self::calls_raw();
         if (!is_array($input)) {
             return $clean;
         }
+        foreach ($input as $theme => $values) {
+            $theme = self::sanitize_code((string) $theme);
+            if ($theme === '' || !is_array($values)) {
+                continue;
+            }
+            $existing = isset($clean[$theme]) && is_array($clean[$theme]) ? $clean[$theme] : array();
+            $call = self::sanitize_call($values, $existing);
+            $call['theme'] = $theme;
+            $clean[$theme] = $call;
+        }
+        return $clean;
+    }
+
+    public static function sanitize_call(array $input, array $existing = array()): array
+    {
+        $clean = array_merge(self::defaults(), $existing);
         $text_keys = array(
             'appel_name', 'appel_label', 'label_fiction_500', 'label_fiction_250', 'label_haiku',
             'label_poeme_long', 'label_poeme_court', 'label_photographie', 'label_illustration',
@@ -385,11 +580,116 @@ class CLP_Settings
         if (!current_user_can('manage_options')) {
             wp_die('Accès refusé.');
         }
-        $s = self::get();
-        $o = self::OPTION_KEY;
+        $theme = isset($_GET['theme']) ? self::sanitize_code(sanitize_text_field(wp_unslash($_GET['theme']))) : '';
+        if ($theme !== '' && self::theme_exists($theme)) {
+            self::set_current($theme);
+            self::render_edit($theme);
+            return;
+        }
+        self::render_list();
+    }
+
+    /**
+     * Liste des appels à contributions + création d'un nouvel appel.
+     */
+    public static function render_list(): void
+    {
+        $calls = self::calls();
+        $base = admin_url('options-general.php?page=' . self::SETTINGS_PAGE);
         ?>
         <div class="wrap">
-            <h1>Contribalapelle — Paramètres <span class="clp-version">v<?php echo esc_html(CLP_VERSION); ?></span></h1>
+            <h1>Contribalapelle — Appels à contributions <span class="clp-version">v<?php echo esc_html(CLP_VERSION); ?></span></h1>
+            <?php if (isset($_GET['clp_msg'])) : ?>
+                <div class="notice notice-info"><p><?php echo esc_html(sanitize_text_field(wp_unslash($_GET['clp_msg']))); ?></p></div>
+            <?php endif; ?>
+            <p>Plusieurs appels peuvent être ouverts en même temps. Chaque appel a un <strong>code (thème)</strong> :
+            son dossier Dropbox <code>Depots-&lt;theme&gt;/</code>, son propre journal des opérations, et ses 3 microcodes
+            paramétrés par le thème :</p>
+            <pre>[contribalapelle theme="purple"]
+[clp_verification_depot theme="purple"]
+[clp_preselection theme="purple"]</pre>
+            <p>La variable <code>{theme}</code> (et <code>{appel}</code>) est disponible dans tous les textes affichés et les e-mails.</p>
+
+            <h2>Appels existants</h2>
+            <table class="widefat striped">
+                <thead>
+                    <tr><th>Code (thème)</th><th>Nom affiché</th><th>Fenêtre de dépôt</th><th>Dépôts</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                <?php foreach ($calls as $theme => $call) : ?>
+                    <?php
+                    $w = CLP_Window::status_for($theme);
+                    $wlabel = array(
+                        'open' => 'ouverte jusqu\'au ' . CLP_Window::format_label($w['close']),
+                        'before' => 'ouvre le ' . CLP_Window::format_label($w['open']),
+                        'closed' => 'close depuis le ' . CLP_Window::format_label($w['close']),
+                        'unconfigured' => 'non configurée',
+                    );
+                    ?>
+                    <tr>
+                        <td><code><?php echo esc_html($theme); ?></code></td>
+                        <td><?php echo esc_html((string) $call['appel_label']); ?></td>
+                        <td><?php echo esc_html($wlabel[$w['status']] ?? $w['status']); ?></td>
+                        <td><?php echo esc_html((string) CLP_DB::count_deposits($theme)); ?></td>
+                        <td>
+                            <a class="button" href="<?php echo esc_url($base . '&theme=' . rawurlencode($theme)); ?>">Modifier</a>
+                            <a class="button" href="<?php echo esc_url(admin_url('admin.php?page=contribalapelle-suivi&theme=' . rawurlencode($theme))); ?>">Suivi</a>
+                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;" onsubmit="return confirm('Supprimer l\'appel « <?php echo esc_js($theme); ?> » ET toutes ses données (tickets + journal) ?');">
+                                <input type="hidden" name="action" value="clp_admin_delete_call">
+                                <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
+                                <?php wp_nonce_field('clp_admin_delete_call'); ?>
+                                <button type="submit" class="button button-link-delete">Supprimer</button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                <?php if ($calls === array()) : ?>
+                    <tr><td colspan="5">Aucun appel pour le moment.</td></tr>
+                <?php endif; ?>
+                </tbody>
+            </table>
+
+            <h2>Créer un nouvel appel</h2>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                <input type="hidden" name="action" value="clp_admin_new_call">
+                <?php wp_nonce_field('clp_admin_new_call'); ?>
+                <table class="form-table">
+                    <tr>
+                        <th scope="row"><label for="clp-new-theme">Code de l'appel (thème)</label></th>
+                        <td>
+                            <input type="text" class="regular-text" id="clp-new-theme" name="new_theme" placeholder="ex. : vert" required>
+                            <p class="description">Minuscules, chiffres, tirets (ex. <code>purple</code>, <code>appel-14</code>). Sert pour le dossier Dropbox <code>Depots-&lt;code&gt;/</code>, les shortcodes <code>theme="..."</code> et la variable <code>{theme}</code>. <strong>Non modifiable ensuite</strong> (supprimer puis recréer l'appel).</p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="clp-new-label">Nom affiché (facultatif)</label></th>
+                        <td>
+                            <input type="text" class="regular-text" id="clp-new-label" name="new_label" placeholder="ex. : Vert — Pourtant couleur n°14">
+                            <p class="description">Utilisé dans les messages et e-mails (variable <code>{appel}</code>). Par défaut : le code.</p>
+                        </td>
+                    </tr>
+                </table>
+                <?php submit_button('Créer cet appel', 'primary', 'submit', false); ?>
+            </form>
+            <p class="description">Le nouvel appel reprend les identifiants Dropbox et API HelloAsso du premier appel existant : ajustez ensuite sa fenêtre, sa billetterie et ses textes dans sa page de réglages.</p>
+        </div>
+        <?php
+    }
+
+    /**
+     * Édition des réglages d'un appel.
+     */
+    public static function render_edit(string $theme): void
+    {
+        if (!current_user_can('manage_options')) {
+            wp_die('Accès refusé.');
+        }
+        $s = self::get($theme);
+        $o = self::OPTION_KEY; // 'clp_calls' : les champs sont nommés clp_calls[<theme>][...]
+        ?>
+        <div class="wrap">
+            <h1>Contribalapelle — Appel « <code><?php echo esc_html($theme); ?></code> » <span class="clp-version">v<?php echo esc_html(CLP_VERSION); ?></span>
+                <a class="button" href="<?php echo esc_url(admin_url('options-general.php?page=' . self::SETTINGS_PAGE)); ?>">&larr; Tous les appels</a></h1>
             <?php if (isset($_GET['clp_msg'])) : ?>
                 <div class="notice notice-info"><p><?php echo esc_html(sanitize_text_field(wp_unslash($_GET['clp_msg']))); ?></p></div>
             <?php endif; ?>
@@ -399,32 +699,33 @@ class CLP_Settings
                 <h2>Appel et fenêtre de dépôt</h2>
                 <table class="form-table">
                     <tr>
-                        <th scope="row"><label for="clp-appel">Nom de l'appel</label></th>
+                        <th scope="row">Code de l'appel (thème)</th>
                         <td>
-                            <input type="text" class="regular-text" id="clp-appel" name="<?php echo esc_attr($o); ?>[appel_name]" value="<?php echo esc_attr($s['appel_name']); ?>">
-                            <p class="description">Sert à nommer le dossier Dropbox créé : <code>Depots-&lt;nom&gt;/</code> (sous-dossiers <code>fiction</code>, <code>poesie</code>, <code>image</code>).</p>
+                            <code><?php echo esc_html($theme); ?></code>
+                            <input type="hidden" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][<?php echo esc_attr($theme); ?>][appel_name]" value="<?php echo esc_attr($theme); ?>">
+                            <p class="description">Dossier Dropbox créé pour cet appel : <code>Depots-<?php echo esc_html($theme); ?>/</code> (un sous-dossier par catégorie). Microcodes : <code>[contribalapelle theme="<?php echo esc_attr($theme); ?>"]</code>, <code>[clp_verification_depot theme="<?php echo esc_attr($theme); ?>"]</code>, <code>[clp_preselection theme="<?php echo esc_attr($theme); ?>"]</code>. Variable <code>{theme}</code> disponible dans les textes et e-mails. Non modifiable (supprimer/recréer l'appel pour changer de code).</p>
                         </td>
                     </tr>
                     <tr>
                         <th scope="row"><label for="clp-appel-label">Nom de l'appel affiché</label></th>
                         <td>
-                            <input type="text" class="regular-text" id="clp-appel-label" name="<?php echo esc_attr($o); ?>[appel_label]" value="<?php echo esc_attr($s['appel_label']); ?>">
+                            <input type="text" class="regular-text" id="clp-appel-label" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][appel_label]" value="<?php echo esc_attr($s['appel_label']); ?>">
                             <p class="description">Utilisé dans les e-mails et messages affichés (défaut : le nom de l'appel ci-dessus). Ex. : « Purple — Pourtant couleur n°13 ».</p>
                         </td>
                     </tr>
                     <tr>
                         <th scope="row"><label for="clp-open">Ouverture du dépôt</label></th>
-                        <td><input type="text" class="regular-text" id="clp-open" placeholder="JJ/MM/AAAA HH:MM" name="<?php echo esc_attr($o); ?>[window_open]" value="<?php echo esc_attr($s['window_open']); ?>">
+                        <td><input type="text" class="regular-text" id="clp-open" placeholder="JJ/MM/AAAA HH:MM" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][window_open]" value="<?php echo esc_attr($s['window_open']); ?>">
                             <p class="description">Fuseau horaire de référence : Europe/Paris.</p>
                         </td>
                     </tr>
                     <tr>
                         <th scope="row"><label for="clp-close">Clôture du dépôt</label></th>
-                        <td><input type="text" class="regular-text" id="clp-close" placeholder="JJ/MM/AAAA HH:MM" name="<?php echo esc_attr($o); ?>[window_close]" value="<?php echo esc_attr($s['window_close']); ?>"></td>
+                        <td><input type="text" class="regular-text" id="clp-close" placeholder="JJ/MM/AAAA HH:MM" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][window_close]" value="<?php echo esc_attr($s['window_close']); ?>"></td>
                     </tr>
                     <tr>
                         <th scope="row">Barre de progression</th>
-                        <td><label><input type="checkbox" name="<?php echo esc_attr($o); ?>[show_progress]" value="1" <?php checked($s['show_progress'], '1'); ?>> Afficher la barre de progression des dépôts sur la page (nombre de dépôts / nombre de billets dans la billetterie HelloAsso)</label></td>
+                        <td><label><input type="checkbox" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][show_progress]" value="1" <?php checked($s['show_progress'], '1'); ?>> Afficher la barre de progression des dépôts sur la page (nombre de dépôts / nombre de billets dans la billetterie HelloAsso)</label></td>
                     </tr>
                 </table>
 
@@ -433,7 +734,7 @@ class CLP_Settings
                     <?php foreach (self::subcategories() as $key => $def) : ?>
                     <tr>
                         <th scope="row"><label for="clp-cat-<?php echo esc_attr($key); ?>"><?php echo esc_html($key); ?></label></th>
-                        <td><input type="text" class="regular-text" id="clp-cat-<?php echo esc_attr($key); ?>" name="<?php echo esc_attr($o); ?>[cat_labels][<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr($s['cat_labels'][$key] ?? $key); ?>">
+                        <td><input type="text" class="regular-text" id="clp-cat-<?php echo esc_attr($key); ?>" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][cat_labels][<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr($s['cat_labels'][$key] ?? $key); ?>">
                             <p class="description">Affichée dans le microcode <code>[clp_preselection]</code> à la place du code de sous-catégorie.</p>
                         </td>
                     </tr>
@@ -445,7 +746,7 @@ class CLP_Settings
                     <?php foreach (self::label_keys() as $key => $label_key) : ?>
                     <tr>
                         <th scope="row"><label for="clp-<?php echo esc_attr($key); ?>"><?php echo esc_html(ucfirst(str_replace('_', ' ', $key))); ?></label></th>
-                        <td><input type="text" class="regular-text" id="clp-<?php echo esc_attr($key); ?>" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($label_key); ?>]" value="<?php echo esc_attr($s[$label_key]); ?>"></td>
+                        <td><input type="text" class="regular-text" id="clp-<?php echo esc_attr($key); ?>" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][<?php echo esc_attr($label_key); ?>]" value="<?php echo esc_attr($s[$label_key]); ?>"></td>
                     </tr>
                     <?php endforeach; ?>
                 </table>
@@ -470,7 +771,7 @@ class CLP_Settings
                     foreach ($clp_text_fields as $key => $label) : ?>
                     <tr>
                         <th scope="row"><label for="clp-txt-<?php echo esc_attr($key); ?>"><?php echo esc_html($label); ?></label></th>
-                        <td><input type="text" class="regular-text" id="clp-txt-<?php echo esc_attr($key); ?>" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr($s[$key] ?? ''); ?>"></td>
+                        <td><input type="text" class="regular-text" id="clp-txt-<?php echo esc_attr($key); ?>" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr($s[$key] ?? ''); ?>"></td>
                     </tr>
                     <?php endforeach; ?>
                 </table>
@@ -480,7 +781,7 @@ class CLP_Settings
                     <tr>
                         <th scope="row"><label for="clp-codes-count">Taille de la liste de codes</label></th>
                         <td>
-                            <input type="number" min="10" max="50000" id="clp-codes-count" name="<?php echo esc_attr($o); ?>[codes_count]" value="<?php echo esc_attr((string) $s['codes_count']); ?>">
+                            <input type="number" min="10" max="50000" id="clp-codes-count" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][codes_count]" value="<?php echo esc_attr((string) $s['codes_count']); ?>">
                             <p class="description">Mots français de 6 lettres échantillonnés dans <code>assets/mots-francais.json</code> (déposé dans le plugin ; remplaçable par le <code>words.json</code> complet du dépôt an-array-of-french-words, ~44 600 mots de 6 lettres). Le tirage d'un code se fait de préférence <strong>sans doublon</strong> avec les codes déjà attribués. Nom des fichiers déposés : <code>date-numero_ticket-code_humain.ext</code>.</p>
                         </td>
                     </tr>
@@ -499,6 +800,7 @@ class CLP_Settings
                                     out.textContent = 'Génération…';
                                     var fd = new FormData();
                                     fd.append('action', 'clp_admin_regen_codes');
+                                    fd.append('theme', <?php echo wp_json_encode($theme); ?>);
                                     fd.append('nonce', <?php echo wp_json_encode(wp_create_nonce('clp_admin_regen_codes')); ?>);
                                     fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>, { method: 'POST', body: fd, credentials: 'same-origin' })
                                         .then(function (r) { return r.json(); })
@@ -513,25 +815,25 @@ class CLP_Settings
 
                 <h2>HelloAsso</h2>
                 <table class="form-table">
-                    <tr><th scope="row">URL de l'API</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[helloasso_api_url]" value="<?php echo esc_attr($s['helloasso_api_url']); ?>"></td></tr>
-                    <tr><th scope="row">Client ID</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[helloasso_client_id]" value="<?php echo esc_attr($s['helloasso_client_id']); ?>"></td></tr>
-                    <tr><th scope="row">Client Secret</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[helloasso_client_secret]" value="<?php echo esc_attr($s['helloasso_client_secret']); ?>"></td></tr>
-                    <tr><th scope="row">Slug de l'organisation</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[helloasso_org_slug]" value="<?php echo esc_attr($s['helloasso_org_slug']); ?>"></td></tr>
+                    <tr><th scope="row">URL de l'API</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][helloasso_api_url]" value="<?php echo esc_attr($s['helloasso_api_url']); ?>"></td></tr>
+                    <tr><th scope="row">Client ID</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][helloasso_client_id]" value="<?php echo esc_attr($s['helloasso_client_id']); ?>"></td></tr>
+                    <tr><th scope="row">Client Secret</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][helloasso_client_secret]" value="<?php echo esc_attr($s['helloasso_client_secret']); ?>"></td></tr>
+                    <tr><th scope="row">Slug de l'organisation</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][helloasso_org_slug]" value="<?php echo esc_attr($s['helloasso_org_slug']); ?>"></td></tr>
                     <tr>
                         <th scope="row">Type de formulaire</th>
                         <td>
-                            <select name="<?php echo esc_attr($o); ?>[helloasso_form_type]">
+                            <select name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][helloasso_form_type]">
                                 <?php foreach (array('Event', 'Donation', 'Membership', 'PaymentForm', 'Shop', 'CrowdFunding', 'Checkout') as $type) : ?>
                                     <option value="<?php echo esc_attr($type); ?>" <?php selected($s['helloasso_form_type'], $type); ?>><?php echo esc_html($type); ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </td>
                     </tr>
-                    <tr><th scope="row">Slug de la billetterie (formulaire)</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[helloasso_form_slug]" value="<?php echo esc_attr($s['helloasso_form_slug']); ?>"></td></tr>
+                    <tr><th scope="row">Slug de la billetterie (formulaire)</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][helloasso_form_slug]" value="<?php echo esc_attr($s['helloasso_form_slug']); ?>"></td></tr>
                     <tr>
                         <th scope="row">Champ de vérification du ticket</th>
                         <td>
-                            <select name="<?php echo esc_attr($o); ?>[helloasso_ticket_field]">
+                            <select name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][helloasso_ticket_field]">
                                 <option value="item_id" <?php selected($s['helloasso_ticket_field'], 'item_id'); ?>>Numéro d'article acheté (ID item)</option>
                                 <option value="order_id" <?php selected($s['helloasso_ticket_field'], 'order_id'); ?>>Numéro de commande</option>
                                 <option value="custom_field" <?php selected($s['helloasso_ticket_field'], 'custom_field'); ?>>Champ personnalisé de la campagne</option>
@@ -540,12 +842,12 @@ class CLP_Settings
                     </tr>
                     <tr>
                         <th scope="row">Identification par e-mail</th>
-                        <td><label><input type="checkbox" name="<?php echo esc_attr($o); ?>[allow_email]" value="1" <?php checked($s['allow_email'], '1'); ?>> Les déposants peuvent aussi s'identifier avec l'adresse e-mail utilisée pour l'achat du billet HelloAsso (en plus du numéro de ticket)</label></td>
+                        <td><label><input type="checkbox" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][allow_email]" value="1" <?php checked($s['allow_email'], '1'); ?>> Les déposants peuvent aussi s'identifier avec l'adresse e-mail utilisée pour l'achat du billet HelloAsso (en plus du numéro de ticket)</label></td>
                     </tr>
                     <tr>
                         <th scope="row"><label for="clp-test-ids">Identifiants de test</label></th>
                         <td>
-                            <textarea id="clp-test-ids" class="large-text" rows="3" name="<?php echo esc_attr($o); ?>[test_ids]"><?php echo esc_textarea($s['test_ids']); ?></textarea>
+                            <textarea id="clp-test-ids" class="large-text" rows="3" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][test_ids]"><?php echo esc_textarea($s['test_ids']); ?></textarea>
                             <p class="description">Un n° de billet ou e-mail par ligne (ou séparés par virgule / point-virgule). Ces identifiants sont acceptés <strong>sans appeler l'API HelloAsso</strong> (commande fictive « TEST ») : pour retester le parcours de dépôt en recette. <strong>Laisser vide en production.</strong></p>
                         </td>
                     </tr>
@@ -564,6 +866,7 @@ class CLP_Settings
                         out.textContent = 'Test en cours…';
                         var fd = new FormData();
                         fd.append('action', 'clp_admin_test_ha');
+                        fd.append('theme', <?php echo wp_json_encode($theme); ?>);
                         fd.append('nonce', <?php echo wp_json_encode(wp_create_nonce('clp_admin_test_ha')); ?>);
                         fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>, { method: 'POST', body: fd, credentials: 'same-origin' })
                             .then(function (r) { return r.json(); })
@@ -575,13 +878,13 @@ class CLP_Settings
 
                 <h2>Dropbox et limites</h2>
                 <table class="form-table">
-                    <tr><th scope="row">Access Token Dropbox (recommandé : laisser vide si refresh token rempli)</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[dropbox_token]" value="<?php echo esc_attr($s['dropbox_token']); ?>"><p class="description">Token généré (court, ~4 h). Préférable : remplir plutôt les 3 champs ci-dessous (App key / App secret / Refresh token) pour un renouvellement automatique permanent.</p></td></tr>
-                    <tr><th scope="row">App Key Dropbox (client ID)</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[dropbox_client_id]" value="<?php echo esc_attr($s['dropbox_client_id']); ?>"><p class="description">App Console → ton app → Settings → « App key ».</p></td></tr>
-                    <tr><th scope="row">App Secret Dropbox (client secret)</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[dropbox_client_secret]" value="<?php echo esc_attr($s['dropbox_client_secret']); ?>"><p class="description">App Console → ton app → Settings → « App secret ».</p></td></tr>
-                    <tr><th scope="row">Refresh Token Dropbox</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[dropbox_refresh_token]" value="<?php echo esc_attr($s['dropbox_refresh_token']); ?>"><p class="description">Obtenu automatiquement via le formulaire « Échanger un code OAuth » ci-dessous (recommandé), ou manuellement via le flux OAuth offline — voir docs/parametrage.md §4.</p></td></tr>
+                    <tr><th scope="row">Access Token Dropbox (recommandé : laisser vide si refresh token rempli)</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][dropbox_token]" value="<?php echo esc_attr($s['dropbox_token']); ?>"><p class="description">Token généré (court, ~4 h). Préférable : remplir plutôt les 3 champs ci-dessous (App key / App secret / Refresh token) pour un renouvellement automatique permanent.</p></td></tr>
+                    <tr><th scope="row">App Key Dropbox (client ID)</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][dropbox_client_id]" value="<?php echo esc_attr($s['dropbox_client_id']); ?>"><p class="description">App Console → ton app → Settings → « App key ».</p></td></tr>
+                    <tr><th scope="row">App Secret Dropbox (client secret)</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][dropbox_client_secret]" value="<?php echo esc_attr($s['dropbox_client_secret']); ?>"><p class="description">App Console → ton app → Settings → « App secret ».</p></td></tr>
+                    <tr><th scope="row">Refresh Token Dropbox</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][dropbox_refresh_token]" value="<?php echo esc_attr($s['dropbox_refresh_token']); ?>"><p class="description">Obtenu automatiquement via le formulaire « Échanger un code OAuth » ci-dessous (recommandé), ou manuellement via le flux OAuth offline — voir docs/parametrage.md §4.</p></td></tr>
                     <tr>
                         <th scope="row">Poids maximum par fichier (Mo)</th>
-                        <td><input type="number" min="1" max="500" name="<?php echo esc_attr($o); ?>[max_file_mb]" value="<?php echo esc_attr((string) $s['max_file_mb']); ?>"></td>
+                        <td><input type="number" min="1" max="500" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][max_file_mb]" value="<?php echo esc_attr((string) $s['max_file_mb']); ?>"></td>
                     </tr>
                 </table>
 
@@ -589,11 +892,11 @@ class CLP_Settings
                 <table class="form-table">
                     <tr>
                         <th scope="row">Envoi de l'e-mail de confirmation</th>
-                        <td><label><input type="checkbox" name="<?php echo esc_attr($o); ?>[email_enabled]" value="1" <?php checked($s['email_enabled'], '1'); ?>> Envoyer un e-mail de confirmation après chaque dépôt réussi (repli à l'écran si l'e-mail est introuvable)</label></td>
+                        <td><label><input type="checkbox" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][email_enabled]" value="1" <?php checked($s['email_enabled'], '1'); ?>> Envoyer un e-mail de confirmation après chaque dépôt réussi (repli à l'écran si l'e-mail est introuvable)</label></td>
                     </tr>
                     <tr>
                         <th scope="row"><label for="clp-privacy">Avis affiché sur le formulaire (RGPD)</label></th>
-                        <td><textarea id="clp-privacy" class="large-text" rows="5" name="<?php echo esc_attr($o); ?>[privacy_notice]"><?php echo esc_textarea($s['privacy_notice']); ?></textarea></td>
+                        <td><textarea id="clp-privacy" class="large-text" rows="5" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][privacy_notice]"><?php echo esc_textarea($s['privacy_notice']); ?></textarea></td>
                     </tr>
                 </table>
 
@@ -603,6 +906,7 @@ class CLP_Settings
             <h2>Échanger un code OAuth Dropbox (usage unique)</h2>
             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                 <input type="hidden" name="action" value="clp_admin_dropbox_exchange">
+                <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
                 <?php wp_nonce_field('clp_admin_dropbox_exchange'); ?>
                 <table class="form-table">
                     <tr>

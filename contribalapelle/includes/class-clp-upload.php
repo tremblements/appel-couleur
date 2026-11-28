@@ -5,6 +5,27 @@ if (!defined('ABSPATH')) {
 
 class CLP_Upload
 {
+    /**
+     * Thème de l'appel visé par la requête AJAX (champ POST « theme »).
+     * Définit le thème courant ; retourne '' si inconnu.
+     */
+    private static function theme_input(): string
+    {
+        $raw = isset($_POST['theme']) ? wp_unslash($_POST['theme']) : '';
+        $theme = is_string($raw) ? CLP_Settings::sanitize_code(sanitize_text_field($raw)) : '';
+        if ($theme === '') {
+            $calls = CLP_Settings::calls();
+            if (count($calls) === 1) {
+                $theme = (string) array_key_first($calls);
+            }
+        }
+        if ($theme === '' || !CLP_Settings::theme_exists($theme)) {
+            return '';
+        }
+        CLP_Settings::set_current($theme);
+        return $theme;
+    }
+
     public static function init(): void
     {
         add_action('wp_ajax_clp_verify', array(__CLASS__, 'handle_verify'));
@@ -23,6 +44,12 @@ class CLP_Upload
             wp_send_json(array('success' => false, 'message' => 'Session expirée : rechargez la page (Ctrl+F5) puis réessayez.'), 403);
         }
 
+        $theme = self::theme_input();
+        if ($theme === '') {
+            CLP_DB::log('check', '', 'refused', 'appel-inconnu', 'theme POST invalide');
+            wp_send_json(array('success' => false, 'message' => 'Appel inconnu : rechargez la page (Ctrl+F5) puis réessayez.'), 400);
+        }
+
         $raw = isset($_POST['email']) ? wp_unslash($_POST['email']) : '';
         $email = is_string($raw) ? sanitize_email($raw) : '';
         if ($email === '') {
@@ -30,7 +57,7 @@ class CLP_Upload
         }
 
         try {
-            $throttle_key = 'clp_check_' . md5(strtolower($email));
+            $throttle_key = 'clp_check_' . md5(CLP_Settings::current_theme() . '|' . strtolower($email));
             if (get_transient($throttle_key) !== false) {
                 wp_send_json(array('success' => false, 'message' => "Un e-mail vient déjà d'être envoyé il y a moins d'une minute. Réessayez dans un instant."), 429);
             }
@@ -88,6 +115,10 @@ class CLP_Upload
 
     public static function handle_verify(): void
     {
+        if (self::theme_input() === '') {
+            CLP_DB::log('verify', '', 'refused', 'appel-inconnu', 'theme POST invalide');
+            wp_send_json(array('success' => false, 'reason' => 'appel-inconnu', 'message' => 'Appel inconnu : rechargez la page (Ctrl+F5) puis réessayez.'), 400);
+        }
         try {
             self::do_handle_verify();
         } catch (Throwable $e) {
@@ -165,6 +196,10 @@ class CLP_Upload
 
     public static function handle_deposit(): void
     {
+        if (self::theme_input() === '') {
+            CLP_DB::log('deposit', '', 'refused', 'appel-inconnu', 'theme POST invalide');
+            wp_send_json(array('success' => false, 'reason' => 'appel-inconnu', 'message' => 'Appel inconnu : rechargez la page (Ctrl+F5) puis réessayez.'), 400);
+        }
         try {
             self::do_handle_deposit();
         } catch (Throwable $e) {
@@ -287,7 +322,7 @@ class CLP_Upload
             ), 413);
         }
 
-        $lock_key = 'clp_lock_' . md5($input);
+        $lock_key = 'clp_lock_' . md5(CLP_Settings::current_theme() . '|' . $input);
         if (get_transient($lock_key) !== false) {
             CLP_DB::log('deposit', $input, 'refused', 'double-soumission');
             return array(array(
@@ -446,7 +481,7 @@ class CLP_Upload
             return $result;
         }
 
-        $cache_key = 'clp_res_' . md5(strtolower($input));
+        $cache_key = 'clp_res_' . md5(CLP_Settings::current_theme() . '|' . strtolower($input));
         $cached = get_transient($cache_key);
         if (is_array($cached) && !empty($cached['ok']) && !empty($cached['ticket'])) {
             return $cached;
@@ -551,12 +586,11 @@ class CLP_Upload
 
     private static function send_deposit_receipt(string $to, string $name, array $row): bool
     {
-        $appel = CLP_Settings::appel_label();
         $hello = $name !== '' ? 'Bonjour ' . $name . ',' : 'Bonjour,';
         $lines = array(
             $hello,
             '',
-            'Vous avez bien déposé une contribution pour l\'appel « ' . $appel . ' ».',
+            'Vous avez bien déposé une contribution pour l\'appel « {appel} » (thème {theme}).',
             '',
             'Nom anonymisé du fichier déposé : ' . basename((string) ($row['dropbox_path'] ?? '')),
             '',
@@ -568,12 +602,13 @@ class CLP_Upload
             '',
             'L\'équipe de la revue Pourtant',
         );
-        return (bool) wp_mail($to, 'Votre dépôt pour l\'appel « ' . $appel . ' » — confirmation et code d\'anonymisation', implode("\n", $lines));
+        $lines = array_map(array('CLP_Settings', 'apply_placeholders'), $lines);
+        $subject = CLP_Settings::apply_placeholders('Votre dépôt pour l\'appel « {appel} » (thème {theme}) — confirmation et code d\'anonymisation');
+        return (bool) wp_mail($to, $subject, implode("\n", $lines));
     }
 
     private static function send_confirmation(string $to, string $name, string $uploaded_name, string $subcategory_label, string $anon_name, bool $replaced): bool
     {
-        $appel = CLP_Settings::appel_label();
         $hello = $name !== '' ? 'Bonjour ' . $name . ',' : 'Bonjour,';
         $lines = array(
             $hello,
@@ -592,18 +627,20 @@ class CLP_Upload
         }
         $lines[] = '';
         $lines[] = 'L\'équipe de la revue Pourtant';
-        return (bool) wp_mail($to, 'Votre dépôt pour l\'appel « ' . $appel . ' »', implode("\n", $lines));
+        $lines = array_map(array('CLP_Settings', 'apply_placeholders'), $lines);
+        $subject = CLP_Settings::apply_placeholders('Votre dépôt pour l\'appel « {appel} » (thème {theme})');
+        return (bool) wp_mail($to, $subject, implode("\n", $lines));
     }
 
     private static function window_message(array $window): string
     {
         if ($window['status'] === 'before') {
-            return sprintf('Le dépôt n\'est pas encore ouvert. Ouverture le %s (heure de Paris).', CLP_Window::format_label($window['open']));
+            return CLP_Settings::apply_placeholders(str_replace('{date}', CLP_Window::format_label($window['open']), CLP_Settings::text('notice_avant')));
         }
         if ($window['status'] === 'closed') {
-            return sprintf('La période de dépôt est close depuis le %s (heure de Paris).', CLP_Window::format_label($window['close']));
+            return CLP_Settings::apply_placeholders(str_replace('{date}', CLP_Window::format_label($window['close']), CLP_Settings::text('notice_clos')));
         }
-        return 'La période de dépôt n\'est pas configurée. Contactez l\'équipe de la revue.';
+        return CLP_Settings::apply_placeholders(CLP_Settings::text('notice_rien'));
     }
 
     private static function verify_message(string $reason): string

@@ -3,6 +3,22 @@
 Toutes les valeurs se saisissent dans **Réglages → Contribalapelle** (admin WordPress, capacité
 `manage_options`). Aucun secret n'est écrit dans le code : tout est stocké dans `wp_options`.
 
+## 0. Plusieurs appels en même temps (thèmes)
+
+Chaque appel est créé dans **Réglages → Contribalapelle** (liste des appels → « Créer un nouvel appel ») avec un
+**code (thème)** : minuscules/chiffres/tirets, ex. `purple`. Ce code sert à :
+
+- nommer le dossier Dropbox de l'appel : `Depots-<theme>/` (un sous-dossier par catégorie) ;
+- paramétrer les microcodes : `[contribalapelle theme="purple"]`, `[clp_verification_depot theme="purple"]`,
+  `[clp_preselection theme="purple"]` (attribut facultatif s'il n'existe qu'un seul appel) ;
+- la variable `{theme}` dans tous les textes affichés et e-mails (avec `{appel}` = nom affiché, et `{date}`
+  dans les messages de fenêtre) ;
+- le journal des opérations propre à chaque appel (menu **Contribalapelle**, sélecteur d'appel en haut,
+  journal paginé 50 entrées par page).
+
+Un nouvel appel reprend les identifiants Dropbox/API HelloAsso du premier appel : régler ensuite sa fenêtre,
+sa billetterie et ses textes. Supprimer un appel supprime aussi ses tickets et son journal (RGPD).
+
 ## 1. Appel et fenêtre de dépôt
 
 | Champ | Où le trouver | Remarque |
@@ -31,7 +47,7 @@ Tous les intitulés de boutons et messages de la page publique sont modifiables 
 | Bouton « Vérification dépôt » | `Vérification dépôt` | Microcode `[clp_verification_depot]` — **même taille** que le bouton principal |
 | Boutons du formulaire | `Vérifier mon inscription`, `Continuer`, `Valider le dépôt`, `Envoyer la vérification` | Étapes du dépôt et de la vérification |
 | Messages de fenêtre | `Dépôt ouvert jusqu'au {date}.` / `Le dépôt n'est pas encore ouvert. Ouverture le {date} (heure de Paris).` / `La période de dépôt est close depuis le {date} (heure de Paris).` / `La période de dépôt n'est pas configurée pour le moment.` | `{date}` = date formatée (ex. 12/12/2026 à 23:59) |
-| Message après vérification réussie | `Vous êtes bien inscrit à cet appel {appel}.` | `{appel}` = « Nom de l'appel affiché » |
+| Message après vérification réussie | `Vous êtes bien inscrit à cet appel {appel}.` | `{appel}` = « Nom de l'appel affiché », `{theme}` = code de l'appel |
 
 ## 3. HelloAsso (vérification des tickets)
 

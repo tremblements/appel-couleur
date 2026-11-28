@@ -161,3 +161,11 @@
     border-top: 1px solid #eee;
     padding-top: 0.6rem;
 }
+
+.clp-error {
+    color: #b32d2e;
+    background: #fcf0f1;
+    border: 1px solid #f1c0c3;
+    padding: 0.6rem 0.9rem;
+    border-radius: 8px;
+}

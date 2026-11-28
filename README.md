@@ -63,14 +63,30 @@ est rangé dans Dropbox après vérification du ticket.
    <!-- /wp:shortcode -->
    ```
 
-   Trois shortcodes sont disponibles, à placer où vous voulez dans la page (éventuellement dans des
-   sections différentes) :
+   Plusieurs **appels à contributions** peuvent coexister : chacun est créé dans **Réglages → Contribalapelle**
+   avec un **code (thème)** (ex. `purple`), qui sert de dossier Dropbox `Depots-purple/`, de clé pour le journal
+   des opérations, et d'attribut `theme` des 3 shortcodes :
+
+   ```
+   <!-- wp:shortcode -->
+   [contribalapelle theme="purple"]
+   <!-- /wp:shortcode -->
+   <!-- wp:shortcode -->
+   [clp_verification_depot theme="purple"]
+   <!-- /wp:shortcode -->
+   <!-- wp:shortcode -->
+   [clp_preselection theme="purple"]
+   <!-- /wp:shortcode -->
+   ```
+
+   Si un seul appel existe, l'attribut `theme` est facultatif. Dans tous les textes affichés et les e-mails,
+   les variables `{theme}` (code de l'appel) et `{appel}` (nom affiché) sont remplacées automatiquement.
 
    | Shortcode | Rôle |
    | --- | --- |
-   | `[contribalapelle]` | Bouton « Je dépose » + formulaire de dépôt (identifiant, catégorie, fichier) + barre de progression |
-   | `[clp_verification_depot]` | Bouton « Vérification dépôt » : envoie par e-mail le code d'anonymisation et le nom du fichier déposé |
-   | `[clp_preselection]` | Liste des contributions présélectionnées (code + catégorie), cochable dans le backoffice |
+   | `[contribalapelle theme="..."]` | Bouton « Je dépose » + formulaire de dépôt (identifiant, catégorie, fichier) + barre de progression |
+   | `[clp_verification_depot theme="..."]` | Bouton « Vérification dépôt » : envoie par e-mail le code d'anonymisation et le nom du fichier déposé |
+   | `[clp_preselection theme="..."]` | Liste des contributions présélectionnées de cet appel (code + catégorie) |
 
    Ne jamais appliquer le format inline **« Code »** au texte `[contribalapelle]` : le HTML généré serait
    enfermé dans `<code>…</code>`, et comme un `<div>` ne peut pas vivre dans un `<p>`, le navigateur

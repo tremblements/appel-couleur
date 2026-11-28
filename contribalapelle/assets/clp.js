@@ -1,10 +1,38 @@
 (function () {
     'use strict';
 
+    // Config publique de l'appel dont le conteneur porte data-clp-theme="..."
+    function cfgFor(el) {
+        if (typeof CLP_DATA === 'undefined' || !CLP_DATA.themes) {
+            return null;
+        }
+        var t = el.getAttribute('data-clp-theme') || '';
+        return CLP_DATA.themes[t] || null;
+    }
+
+    function parseAjax(r) {
+        return r.text().then(function (txt) {
+            var data;
+            try { data = JSON.parse(txt); } catch (e) {
+                data = { success: false, message: 'Réponse serveur illisible (début : ' + txt.slice(0, 120) + ') — rechargez la page (Ctrl+F5).' };
+            }
+            return data;
+        });
+    }
+
+    function setMessage(el, text, ok) {
+        if (!el) { return; }
+        el.textContent = text;
+        el.classList.toggle('clp-ok', !!ok);
+        el.classList.toggle('clp-err', !ok);
+    }
+
+    // Bloc « Vérification dépôt » (microcode [clp_verification_depot theme="..."])
     function initChecks() {
         var wraps = document.querySelectorAll('.clp-check-wrap');
         for (var i = 0; i < wraps.length; i++) {
             (function (wrap) {
+                var cfg = cfgFor(wrap);
                 var toggle = wrap.querySelector('.clp-check-toggle');
                 var box = wrap.querySelector('.clp-check');
                 var email = wrap.querySelector('.clp-check-email');
@@ -15,7 +43,7 @@
                         box.classList.toggle('clp-hidden');
                     });
                 }
-                if (!btn) {
+                if (!btn || !cfg) {
                     return;
                 }
                 btn.addEventListener('click', function () {
@@ -23,15 +51,10 @@
                     var fd = new FormData();
                     fd.append('action', 'clp_check_deposit');
                     fd.append('nonce', CLP_DATA.nonce_check);
+                    fd.append('theme', cfg.theme);
                     fd.append('email', email ? email.value : '');
                     fetch(CLP_DATA.ajax_url, { method: 'POST', body: fd, credentials: 'same-origin' })
-                        .then(function (r) {
-                            return r.text().then(function (txt) {
-                                var data;
-                                try { data = JSON.parse(txt); } catch (e) { data = { success: false, message: 'Erreur serveur inattendue. Réessayez plus tard.' }; }
-                                return data;
-                            });
-                        })
+                        .then(parseAjax)
                         .then(function (data) {
                             data = data || {};
                             if (msg) {
@@ -48,31 +71,30 @@
         }
     }
 
-    function init() {
-        if (typeof CLP_DATA === 'undefined') {
+    // Bloc dépôt (microcode [contribalapelle theme="..."])
+    function initDepot(root) {
+        var cfg = cfgFor(root);
+        var form = root.querySelector('#clp-form');
+        if (!cfg || !form) {
             return;
         }
-        initChecks();
-        var form = document.getElementById('clp-form');
-        if (!form) {
-            return;
-        }
+        var q = function (sel) { return root.querySelector(sel); };
 
-        var toggle = document.getElementById('clp-toggle');
-        var ticketInput = document.getElementById('clp-ticket');
-        var emailInput = document.getElementById('clp-email');
-        var verifyBtn = document.getElementById('clp-verify-btn');
-        var verifyMsg = document.getElementById('clp-verify-message');
-        var stepCat = document.getElementById('clp-step-cat');
-        var stepFile = document.getElementById('clp-step-file');
-        var subSelect = document.getElementById('clp-subcategory');
-        var toFileBtn = document.getElementById('clp-to-file');
-        var fileInput = document.getElementById('clp-file');
-        var fileHint = document.getElementById('clp-file-hint');
-        var depositMsg = document.getElementById('clp-deposit-message');
-        var depositDetail = document.getElementById('clp-deposit-detail');
-        var confirmWrap = document.getElementById('clp-confirm-wrap');
-        var confirmBox = document.getElementById('clp-confirm-replace');
+        var toggle = q('#clp-toggle');
+        var ticketInput = q('#clp-ticket');
+        var emailInput = q('#clp-email');
+        var verifyBtn = q('#clp-verify-btn');
+        var verifyMsg = q('#clp-verify-message');
+        var stepCat = q('#clp-step-cat');
+        var stepFile = q('#clp-step-file');
+        var subSelect = q('#clp-subcategory');
+        var toFileBtn = q('#clp-to-file');
+        var fileInput = q('#clp-file');
+        var fileHint = q('#clp-file-hint');
+        var depositMsg = q('#clp-deposit-message');
+        var depositDetail = q('#clp-deposit-detail');
+        var confirmWrap = q('#clp-confirm-wrap');
+        var confirmBox = q('#clp-confirm-replace');
         var alreadyDeposited = false;
 
         if (toggle) {
@@ -81,43 +103,27 @@
             });
         }
 
-        function setMessage(el, text, ok) {
-            el.textContent = text;
-            el.classList.toggle('clp-ok', !!ok);
-            el.classList.toggle('clp-err', !ok);
-        }
-
-        function parseAjax(r) {
-            return r.text().then(function (txt) {
-                var data;
-                try { data = JSON.parse(txt); } catch (e) {
-                    data = { success: false, message: 'Réponse serveur illisible (début : ' + txt.slice(0, 120) + ') — rechargez la page (Ctrl+F5).' };
-                }
-                return data;
-            });
-        }
-
         function currentType() {
-            var found = CLP_DATA.subcategories.filter(function (s) { return s.key === subSelect.value; })[0];
+            var found = cfg.subcategories.filter(function (s) { return s.key === subSelect.value; })[0];
             return found ? found.type : 'texte';
         }
 
         function fillSubcategories() {
             subSelect.innerHTML = '';
-            CLP_DATA.subcategories.forEach(function (sub) {
+            cfg.subcategories.forEach(function (sub) {
                 var opt = document.createElement('option');
                 opt.value = sub.key;
                 opt.textContent = sub.label;
                 subSelect.appendChild(opt);
             });
-            subSelect.disabled = !!CLP_DATA.read_only;
+            subSelect.disabled = !!cfg.read_only;
             updateFileHint();
         }
 
         function updateFileHint() {
             var type = currentType();
-            var exts = CLP_DATA.ext[type] || [];
-            fileHint.textContent = 'Formats acceptés : ' + exts.join(', ') + ' — poids maximum ' + CLP_DATA.max_mb + ' Mo. Un seul fichier par dépôt.';
+            var exts = cfg.ext[type] || [];
+            fileHint.textContent = 'Formats acceptés : ' + exts.join(', ') + ' — poids maximum ' + cfg.max_mb + ' Mo. Un seul fichier par dépôt.';
             fileInput.setAttribute('accept', exts.map(function (e) { return '.' + e; }).join(','));
         }
 
@@ -130,6 +136,7 @@
             var fd = new FormData();
             fd.append('action', 'clp_verify');
             fd.append('nonce', CLP_DATA.nonce_verify);
+            fd.append('theme', cfg.theme);
             fd.append('ticket', ticketInput.value);
             fetch(CLP_DATA.ajax_url, { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(parseAjax)
@@ -141,7 +148,7 @@
                         if (confirmWrap) {
                             confirmWrap.classList.toggle('clp-hidden', !alreadyDeposited);
                         }
-                        setMessage(verifyMsg, (CLP_DATA.msg_verify_ok || ('Vous êtes bien inscrit à cet appel ' + (CLP_DATA.appel_label || '') + '.')), true);
+                        setMessage(verifyMsg, cfg.msg_verify_ok || ('Vous êtes bien inscrit à cet appel ' + (cfg.appel_label || '') + '.'), true);
                         stepCat.classList.remove('clp-hidden');
                     } else {
                         setMessage(verifyMsg, data.message || 'Identifiant invalide.', false);
@@ -167,12 +174,13 @@
             var fd = new FormData();
             fd.append('action', 'clp_deposit');
             fd.append('nonce', CLP_DATA.nonce_deposit);
+            fd.append('theme', cfg.theme);
             fd.append('ticket', ticketInput.value);
             fd.append('email', emailInput.value);
             fd.append('subcategory', subSelect.value);
             fd.append('confirm_replace', alreadyDeposited && confirmBox && confirmBox.checked ? '1' : '0');
             fd.append('file', fileInput.files[0]);
-            var submitBtn = document.getElementById('clp-submit');
+            var submitBtn = q('#clp-submit');
             submitBtn.disabled = true;
             fetch(CLP_DATA.ajax_url, { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(parseAjax)
@@ -214,6 +222,17 @@
         });
 
         fillSubcategories();
+    }
+
+    function init() {
+        if (typeof CLP_DATA === 'undefined') {
+            return;
+        }
+        initChecks();
+        var roots = document.querySelectorAll('.clp-depot');
+        for (var i = 0; i < roots.length; i++) {
+            initDepot(roots[i]);
+        }
     }
 
     if (document.readyState === 'loading') {

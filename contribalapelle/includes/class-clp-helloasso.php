@@ -142,12 +142,13 @@ class CLP_HelloAsso
 
     public static function count_items_cached(): int
     {
-        $cached = get_transient('clp_ha_items_count');
+        $key = self::items_cache_key();
+        $cached = get_transient($key);
         if (is_string($cached) || is_int($cached)) {
             return (int) $cached;
         }
         $count = self::count_items();
-        set_transient('clp_ha_items_count', (string) $count, 300);
+        set_transient($key, (string) $count, 300);
         return $count;
     }
 
@@ -192,7 +193,7 @@ class CLP_HelloAsso
             $code = wp_remote_retrieve_response_code($response);
             if ($code === 401 && !$retried) {
                 $retried = true;
-                delete_transient('clp_ha_access_token');
+                delete_transient(self::token_cache_key());
                 $token = self::get_access_token();
                 if (is_wp_error($token)) {
                     break;
@@ -270,7 +271,7 @@ class CLP_HelloAsso
             $code = wp_remote_retrieve_response_code($response);
             if ($code === 401 && !$retried) {
                 $retried = true;
-                delete_transient('clp_ha_access_token');
+                delete_transient(self::token_cache_key());
                 $token = self::get_access_token();
                 if (is_wp_error($token)) {
                     break;
@@ -305,6 +306,18 @@ class CLP_HelloAsso
             }
         }
         return $forms;
+    }
+
+    private static function token_cache_key(): string
+    {
+        $settings = CLP_Settings::get();
+        return 'clp_ha_token_' . md5((string) $settings['helloasso_client_id']);
+    }
+
+    private static function items_cache_key(): string
+    {
+        $settings = CLP_Settings::get();
+        return 'clp_ha_items_' . md5(CLP_Settings::current_theme() . '|' . $settings['helloasso_org_slug'] . '|' . $settings['helloasso_form_type'] . '|' . $settings['helloasso_form_slug']);
     }
 
     private static function settings_ready()
@@ -366,7 +379,7 @@ class CLP_HelloAsso
             $code = wp_remote_retrieve_response_code($response);
             if ($code === 401 && !$retried) {
                 $retried = true;
-                delete_transient('clp_ha_access_token');
+                delete_transient(self::token_cache_key());
                 $token = self::get_access_token();
                 if (is_wp_error($token)) {
                     $out['error'] = 'auth-failed';
@@ -401,7 +414,7 @@ class CLP_HelloAsso
 
     private static function get_access_token()
     {
-        $cached = get_transient('clp_ha_access_token');
+        $cached = get_transient(self::token_cache_key());
         if (is_string($cached) && $cached !== '') {
             return $cached;
         }
@@ -431,7 +444,7 @@ class CLP_HelloAsso
         }
 
         $expires = isset($body['expires_in']) ? (int) $body['expires_in'] : 1800;
-        set_transient('clp_ha_access_token', (string) $body['access_token'], max(60, min(1500, $expires - 60)));
+        set_transient(self::token_cache_key(), (string) $body['access_token'], max(60, min(1500, $expires - 60)));
         return (string) $body['access_token'];
     }
 

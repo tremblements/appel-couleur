@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 
 class CLP_DB
 {
-    const DB_VERSION = '4';
+    const DB_VERSION = '5';
 
     public static function tickets_table(): string
     {
@@ -19,6 +19,19 @@ class CLP_DB
         return $wpdb->prefix . 'contribalapelle_logs';
     }
 
+    /**
+     * Thème à utiliser quand le paramètre $theme est vide : le thème courant
+     * (défini par le point d'entrée : shortcode, AJAX, page admin).
+     */
+    private static function theme(string $theme = ''): string
+    {
+        if ($theme !== '') {
+            return $theme;
+        }
+        $current = CLP_Settings::current_theme();
+        return $current !== '' ? $current : 'appel';
+    }
+
     public static function activate(): void
     {
         global $wpdb;
@@ -27,6 +40,7 @@ class CLP_DB
         $logs = self::logs_table();
 
         $wpdb->query("CREATE TABLE IF NOT EXISTS {$tickets} (
+            theme VARCHAR(64) NOT NULL DEFAULT '',
             ticket VARCHAR(64) NOT NULL,
             order_id VARCHAR(64) NOT NULL DEFAULT '',
             payer_email VARCHAR(190) NOT NULL DEFAULT '',
@@ -38,18 +52,20 @@ class CLP_DB
             status VARCHAR(16) NOT NULL DEFAULT 'pending',
             deposited_at DATETIME NULL DEFAULT NULL,
             updated_at DATETIME NULL DEFAULT NULL,
-            PRIMARY KEY (ticket)
+            PRIMARY KEY (theme, ticket)
         ) {$charset};");
 
         $wpdb->query("CREATE TABLE IF NOT EXISTS {$logs} (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            theme VARCHAR(64) NOT NULL DEFAULT '',
             created_at DATETIME NOT NULL,
             action VARCHAR(16) NOT NULL DEFAULT '',
             ticket VARCHAR(64) NOT NULL DEFAULT '',
             status VARCHAR(16) NOT NULL DEFAULT '',
             reason VARCHAR(64) NOT NULL DEFAULT '',
             detail VARCHAR(512) NOT NULL DEFAULT '',
-            PRIMARY KEY (id)
+            PRIMARY KEY (id),
+            KEY theme (theme)
         ) {$charset};");
 
         update_option('clp_db_version', self::DB_VERSION);
@@ -58,42 +74,77 @@ class CLP_DB
     public static function maybe_upgrade(): void
     {
         global $wpdb;
-        if (get_option('clp_db_version') !== self::DB_VERSION) {
-            self::activate();
-            $table = self::tickets_table();
-            $columns = $wpdb->get_results("SHOW COLUMNS FROM {$table} LIKE 'human_code'");
-            if ($columns === array()) {
-                $wpdb->query("ALTER TABLE {$table} ADD COLUMN human_code VARCHAR(16) NULL DEFAULT NULL AFTER subcategory");
-            }
-            $columns = $wpdb->get_results("SHOW COLUMNS FROM {$table} LIKE 'preselected'");
-            if ($columns === array()) {
-                $wpdb->query("ALTER TABLE {$table} ADD COLUMN preselected TINYINT(1) NOT NULL DEFAULT 0 AFTER human_code");
-            }
-            $columns = $wpdb->get_results("SHOW COLUMNS FROM {$table} LIKE 'payer_name'");
-            if ($columns === array()) {
-                $wpdb->query("ALTER TABLE {$table} ADD COLUMN payer_name VARCHAR(128) NULL DEFAULT NULL AFTER payer_email");
-            }
-            update_option('clp_db_version', self::DB_VERSION);
+        if (get_option('clp_db_version') === self::DB_VERSION) {
+            return;
         }
+        $was_version = get_option('clp_db_version');
+        self::activate();
+
+        $tickets = self::tickets_table();
+        $logs = self::logs_table();
+
+        // Colonnes ajoutées au fil des versions (installations existantes).
+        foreach (array(
+            'human_code' => "ADD COLUMN human_code VARCHAR(16) NULL DEFAULT NULL AFTER subcategory",
+            'preselected' => "ADD COLUMN preselected TINYINT(1) NOT NULL DEFAULT 0 AFTER human_code",
+            'payer_name' => "ADD COLUMN payer_name VARCHAR(128) NULL DEFAULT NULL AFTER payer_email",
+        ) as $col => $alter) {
+            $exists = $wpdb->get_results("SHOW COLUMNS FROM {$tickets} LIKE '{$col}'");
+            if ($exists === array()) {
+                $wpdb->query("ALTER TABLE {$tickets} {$alter}");
+            }
+        }
+
+        // v5 : colonne theme + clé primaire composite (theme, ticket).
+        if ($was_version !== false && $was_version !== '' && version_compare((string) $was_version, '5', '<')) {
+            foreach (array($tickets, $logs) as $table) {
+                $exists = $wpdb->get_results("SHOW COLUMNS FROM {$table} LIKE 'theme'");
+                if ($exists === array()) {
+                    $wpdb->query("ALTER TABLE {$table} ADD COLUMN theme VARCHAR(64) NOT NULL DEFAULT ''");
+                }
+            }
+            // Rattachement des lignes existantes au premier appel déclaré.
+            $calls = CLP_Settings::calls();
+            $default_theme = $calls !== array() ? (string) array_key_first($calls) : 'appel';
+            $wpdb->query($wpdb->prepare("UPDATE {$tickets} SET theme = %s WHERE theme = ''", $default_theme));
+            $wpdb->query($wpdb->prepare("UPDATE {$logs} SET theme = %s WHERE theme = ''", $default_theme));
+            // Clé primaire composite sur les tickets.
+            $pk = $wpdb->get_results("SHOW INDEX FROM {$tickets} WHERE Key_name = 'PRIMARY'");
+            $pk_cols = array();
+            if (is_array($pk)) {
+                foreach ($pk as $idx) {
+                    $pk_cols[] = (string) $idx->Column_name;
+                }
+            }
+            if ($pk_cols !== array('theme', 'ticket')) {
+                $wpdb->query("ALTER TABLE {$tickets} DROP PRIMARY KEY");
+                $wpdb->query("ALTER TABLE {$tickets} ADD PRIMARY KEY (theme, ticket)");
+            }
+            $wpdb->query("ALTER TABLE {$logs} ADD KEY theme (theme)");
+        }
+
+        update_option('clp_db_version', self::DB_VERSION);
     }
 
-    public static function get_ticket(string $ticket): ?array
+    public static function get_ticket(string $ticket, string $theme = ''): ?array
     {
         global $wpdb;
         $row = $wpdb->get_row(
-            $wpdb->prepare('SELECT * FROM ' . self::tickets_table() . ' WHERE ticket = %s', $ticket),
+            $wpdb->prepare('SELECT * FROM ' . self::tickets_table() . ' WHERE theme = %s AND ticket = %s', self::theme($theme), $ticket),
             ARRAY_A
         );
         return is_array($row) ? $row : null;
     }
 
-    public static function upsert_pending(string $ticket, string $order_id, string $email, string $name = ''): void
+    public static function upsert_pending(string $ticket, string $order_id, string $email, string $name = '', string $theme = ''): void
     {
         global $wpdb;
+        $theme = self::theme($theme);
         $now = CLP_Window::now()->format('Y-m-d H:i:s');
-        $existing = self::get_ticket($ticket);
+        $existing = self::get_ticket($ticket, $theme);
         if ($existing === null) {
             $wpdb->insert(self::tickets_table(), array(
+                'theme' => $theme,
                 'ticket' => $ticket,
                 'order_id' => $order_id,
                 'payer_email' => $email,
@@ -107,15 +158,12 @@ class CLP_DB
             return;
         }
         $data = array('updated_at' => $now);
-        $where = array('ticket' => $ticket);
+        $where = array('theme' => $theme, 'ticket' => $ticket);
         if ($existing['order_id'] === '' && $order_id !== '') {
             $data['order_id'] = $order_id;
         }
         if ($existing['payer_email'] === '' && $email !== '') {
             $data['payer_email'] = $email;
-        }
-        if ($name !== '' && (empty($existing['payer_name']))) {
-            $data['payer_name'] = $name;
         }
         if ($name !== '') {
             $data['payer_name'] = $name;
@@ -125,11 +173,12 @@ class CLP_DB
         }
     }
 
-    public static function mark_deposited(string $ticket, string $subcategory, string $dropbox_path, string $email, string $human_code = ''): void
+    public static function mark_deposited(string $ticket, string $subcategory, string $dropbox_path, string $email, string $human_code = '', string $theme = ''): void
     {
         global $wpdb;
+        $theme = self::theme($theme);
         $now = CLP_Window::now()->format('Y-m-d H:i:s');
-        $existing = self::get_ticket($ticket);
+        $existing = self::get_ticket($ticket, $theme);
         $data = array(
             'status' => 'deposited',
             'subcategory' => $subcategory,
@@ -145,46 +194,55 @@ class CLP_DB
         } else {
             $data['deposited_at'] = $now;
         }
-        $wpdb->update(self::tickets_table(), $data, array('ticket' => $ticket));
+        $wpdb->update(self::tickets_table(), $data, array('theme' => $theme, 'ticket' => $ticket));
     }
 
-    public static function set_payer_name(string $ticket, string $name): void
+    public static function set_payer_name(string $ticket, string $name, string $theme = ''): void
     {
         global $wpdb;
         if ($name !== '') {
-            $wpdb->update(self::tickets_table(), array('payer_name' => $name), array('ticket' => $ticket));
+            $wpdb->update(self::tickets_table(), array('payer_name' => $name), array('theme' => self::theme($theme), 'ticket' => $ticket));
         }
     }
 
-    public static function count_deposits(): int
+    public static function count_deposits(string $theme = ''): int
     {
         global $wpdb;
-        $n = $wpdb->get_var("SELECT COUNT(*) FROM " . self::tickets_table() . " WHERE status = 'deposited'");
+        $n = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM " . self::tickets_table() . " WHERE status = 'deposited' AND theme = %s",
+            self::theme($theme)
+        ));
         return is_numeric($n) ? (int) $n : 0;
     }
 
-    public static function set_preselected(string $ticket, int $value): void
+    public static function set_preselected(string $ticket, int $value, string $theme = ''): void
     {
         global $wpdb;
-        $wpdb->update(self::tickets_table(), array('preselected' => $value ? 1 : 0), array('ticket' => $ticket));
+        $wpdb->update(self::tickets_table(), array('preselected' => $value ? 1 : 0), array('theme' => self::theme($theme), 'ticket' => $ticket));
     }
 
-    public static function preselected_list(): array
+    public static function preselected_list(string $theme = ''): array
     {
         global $wpdb;
         $rows = $wpdb->get_results(
-            "SELECT human_code, subcategory, deposited_at FROM " . self::tickets_table()
-            . " WHERE preselected = 1 AND status = 'deposited' ORDER BY deposited_at ASC",
+            $wpdb->prepare(
+                "SELECT human_code, subcategory, deposited_at FROM " . self::tickets_table()
+                . " WHERE preselected = 1 AND status = 'deposited' AND theme = %s ORDER BY deposited_at ASC",
+                self::theme($theme)
+            ),
             ARRAY_A
         );
         return is_array($rows) ? $rows : array();
     }
 
-    public static function used_codes(): array
+    public static function used_codes(string $theme = ''): array
     {
         global $wpdb;
         $rows = $wpdb->get_results(
-            "SELECT human_code FROM " . self::tickets_table() . " WHERE human_code IS NOT NULL AND human_code <> ''",
+            $wpdb->prepare(
+                "SELECT human_code FROM " . self::tickets_table() . " WHERE theme = %s AND human_code IS NOT NULL AND human_code <> ''",
+                self::theme($theme)
+            ),
             ARRAY_A
         );
         if (!is_array($rows)) {
@@ -195,10 +253,11 @@ class CLP_DB
         }, $rows));
     }
 
-    public static function log(string $action, string $ticket, string $status, string $reason = '', string $detail = ''): void
+    public static function log(string $action, string $ticket, string $status, string $reason = '', string $detail = '', string $theme = ''): void
     {
         global $wpdb;
         $wpdb->insert(self::logs_table(), array(
+            'theme' => self::theme($theme),
             'created_at' => CLP_Window::now()->format('Y-m-d H:i:s'),
             'action' => $action,
             'ticket' => substr($ticket, 0, 64),
@@ -208,23 +267,58 @@ class CLP_DB
         ));
     }
 
-    public static function recent_logs(int $limit = 200): array
+    /**
+     * Journal paginé d'un appel.
+     */
+    public static function recent_logs(string $theme = '', int $page = 1, int $per_page = 50): array
     {
         global $wpdb;
+        $page = max(1, $page);
+        $per_page = max(1, min(500, $per_page));
         $rows = $wpdb->get_results(
-            'SELECT * FROM ' . self::logs_table() . ' ORDER BY id DESC LIMIT ' . absint($limit),
+            $wpdb->prepare(
+                'SELECT * FROM ' . self::logs_table() . ' WHERE theme = %s ORDER BY id DESC LIMIT %d OFFSET %d',
+                self::theme($theme),
+                $per_page,
+                ($page - 1) * $per_page
+            ),
             ARRAY_A
         );
         return is_array($rows) ? $rows : array();
     }
 
-    public static function recent_tickets(int $limit = 200): array
+    public static function count_logs(string $theme = ''): int
     {
         global $wpdb;
+        $n = $wpdb->get_var($wpdb->prepare(
+            'SELECT COUNT(*) FROM ' . self::logs_table() . ' WHERE theme = %s',
+            self::theme($theme)
+        ));
+        return is_numeric($n) ? (int) $n : 0;
+    }
+
+    public static function recent_tickets(string $theme = '', int $limit = 200): array
+    {
+        global $wpdb;
+        $limit = max(1, min(1000, $limit));
         $rows = $wpdb->get_results(
-            'SELECT * FROM ' . self::tickets_table() . ' ORDER BY updated_at DESC LIMIT ' . absint($limit),
+            $wpdb->prepare(
+                'SELECT * FROM ' . self::tickets_table() . ' WHERE theme = %s ORDER BY updated_at DESC LIMIT %d',
+                self::theme($theme),
+                $limit
+            ),
             ARRAY_A
         );
         return is_array($rows) ? $rows : array();
+    }
+
+    /**
+     * Suppression RGPD des données d'un seul appel (tickets + journal).
+     */
+    public static function purge_theme(string $theme): void
+    {
+        global $wpdb;
+        $wpdb->delete(self::tickets_table(), array('theme' => $theme), array('%s'));
+        $wpdb->delete(self::logs_table(), array('theme' => $theme), array('%s'));
     }
 }

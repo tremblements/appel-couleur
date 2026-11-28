@@ -37,9 +37,9 @@ class CLP_Window
         return null;
     }
 
-    public static function status(): array
+    public static function status(?string $theme = null): array
     {
-        $settings = CLP_Settings::get();
+        $settings = CLP_Settings::get($theme);
         $open = self::parse_date((string) $settings['window_open']);
         $close = self::parse_date((string) $settings['window_close']);
         $now = self::now();
@@ -56,9 +56,14 @@ class CLP_Window
         return $base + array('status' => 'open');
     }
 
-    public static function is_open(): bool
+    public static function is_open(?string $theme = null): bool
     {
-        return self::status()['status'] === 'open';
+        return self::status($theme)['status'] === 'open';
+    }
+
+    public static function status_for(string $theme): array
+    {
+        return self::status($theme);
     }
 
     public static function format_label(?DateTimeImmutable $date): string

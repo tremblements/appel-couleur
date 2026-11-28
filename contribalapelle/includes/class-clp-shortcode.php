@@ -6,13 +6,38 @@ if (!defined('ABSPATH')) {
 class CLP_Shortcode
 {
     const SHORTCODE = 'contribalapelle';
+    const SHORTCODE_CHECK = 'clp_verification_depot';
+    const SHORTCODE_PRESELECT = 'clp_preselection';
 
     public static function register(): void
     {
         add_shortcode(self::SHORTCODE, array(__CLASS__, 'render'));
-        add_shortcode('clp_verification_depot', array(__CLASS__, 'render_check'));
-        add_shortcode('clp_preselection', array(__CLASS__, 'render_preselection'));
+        add_shortcode(self::SHORTCODE_CHECK, array(__CLASS__, 'render_check'));
+        add_shortcode(self::SHORTCODE_PRESELECT, array(__CLASS__, 'render_preselection'));
         add_action('wp_enqueue_scripts', array(__CLASS__, 'enqueue_assets'));
+    }
+
+    /**
+     * Résout le thème de l'appel visé par l'attribut theme="...".
+     * Si l'attribut est absent et qu'un seul appel existe, celui-ci est utilisé.
+     * @return array{0: string, 1: string} [theme, message d'erreur]
+     */
+    private static function resolve_theme($atts): array
+    {
+        $atts = shortcode_atts(array('theme' => ''), is_array($atts) ? $atts : array(), 'clp');
+        $theme = CLP_Settings::sanitize_code((string) $atts['theme']);
+        if ($theme === '') {
+            $calls = CLP_Settings::calls();
+            if (count($calls) === 1) {
+                $theme = (string) array_key_first($calls);
+            } else {
+                return array('', 'Plusieurs appels sont déclarés : précisez le thème, ex. [contribalapelle theme="purple"].');
+            }
+        }
+        if (!CLP_Settings::theme_exists($theme)) {
+            return array('', 'Appel « ' . $theme . ' » inconnu : vérifiez l\'attribut theme="..." du microcode.');
+        }
+        return array($theme, '');
     }
 
     public static function enqueue_assets(): void
@@ -25,23 +50,48 @@ class CLP_Shortcode
             return;
         }
         $content = (string) ($post->post_content ?? '');
-        if (!has_shortcode($content, self::SHORTCODE)
-            && !has_shortcode($content, 'clp_verification_depot')
-            && !has_shortcode($content, 'clp_preselection')
-        ) {
+        $found = false;
+        foreach (array(self::SHORTCODE, self::SHORTCODE_CHECK, self::SHORTCODE_PRESELECT) as $tag) {
+            if (has_shortcode($content, $tag)) {
+                $found = true;
+                break;
+            }
+        }
+        if (!$found) {
             return;
         }
         wp_enqueue_style('clp-style', CLP_PLUGIN_URL . 'assets/clp.css', array(), CLP_VERSION);
         wp_enqueue_script('clp-script', CLP_PLUGIN_URL . 'assets/clp.js', array(), CLP_VERSION, true);
 
-        $window = CLP_Window::status();
-        $settings = CLP_Settings::get();
-        $subs = array();
-        foreach (CLP_Settings::subcategories() as $key => $def) {
-            $subs[] = array(
-                'key' => $key,
-                'type' => $def['type'],
-                'label' => CLP_Settings::subcategory_label($key),
+        // Config publique (sans aucun secret) de chaque appel déclaré.
+        $themes = array();
+        foreach (CLP_Settings::calls() as $theme => $settings) {
+            CLP_Settings::set_current($theme);
+            $window = CLP_Window::status($theme);
+            $subs = array();
+            foreach (CLP_Settings::subcategories() as $key => $def) {
+                $subs[] = array(
+                    'key' => $key,
+                    'type' => $def['type'],
+                    'label' => CLP_Settings::subcategory_label($key),
+                );
+            }
+            $themes[$theme] = array(
+                'theme' => $theme,
+                'read_only' => $window['status'] !== 'open',
+                'window' => array(
+                    'status' => $window['status'],
+                    'open_label' => CLP_Window::format_label($window['open']),
+                    'close_label' => CLP_Window::format_label($window['close']),
+                ),
+                'subcategories' => $subs,
+                'max_mb' => max(1, (int) $settings['max_file_mb']),
+                'ext' => array(
+                    'texte' => CLP_Settings::allowed_extensions('texte'),
+                    'image' => CLP_Settings::allowed_extensions('image'),
+                ),
+                'appel_label' => CLP_Settings::appel_label(),
+                'msg_verify_ok' => CLP_Settings::apply_placeholders(CLP_Settings::text('msg_verify_ok'), $theme),
             );
         }
 
@@ -50,28 +100,19 @@ class CLP_Shortcode
             'nonce_verify' => wp_create_nonce('clp_verify'),
             'nonce_deposit' => wp_create_nonce('clp_deposit'),
             'nonce_check' => wp_create_nonce('clp_check_deposit'),
-            'read_only' => $window['status'] !== 'open',
-            'window' => array(
-                'status' => $window['status'],
-                'open_label' => CLP_Window::format_label($window['open']),
-                'close_label' => CLP_Window::format_label($window['close']),
-            ),
-            'subcategories' => $subs,
-            'max_mb' => max(1, (int) $settings['max_file_mb']),
-            'ext' => array(
-                'texte' => CLP_Settings::allowed_extensions('texte'),
-                'image' => CLP_Settings::allowed_extensions('image'),
-            ),
-            'appel_label' => CLP_Settings::appel_label(),
-            'msg_verify_ok' => str_replace('{appel}', CLP_Settings::appel_label(), CLP_Settings::text('msg_verify_ok')),
+            'themes' => $themes,
         ));
     }
 
     public static function render($atts = array()): string
     {
-        $atts = shortcode_atts(array(), $atts, self::SHORTCODE);
-        $window = CLP_Window::status();
-        $settings = CLP_Settings::get();
+        list($theme, $err) = self::resolve_theme($atts);
+        if ($err !== '') {
+            return '<p class="clp-error">' . esc_html($err) . '</p>';
+        }
+        CLP_Settings::set_current($theme);
+        $window = CLP_Window::status($theme);
+        $settings = CLP_Settings::get($theme);
         $read_only = $window['status'] !== 'open';
         $disabled = $read_only ? ' disabled' : '';
 
@@ -84,16 +125,17 @@ class CLP_Shortcode
         } else {
             $notice = $settings['notice_rien'];
         }
+        $notice = CLP_Settings::apply_placeholders($notice, $theme);
 
         $hidden = $read_only ? '' : ' clp-hidden';
 
         ob_start();
         ?>
-        <div class="clp-depot" id="clp-depot">
+        <div class="clp-depot" id="clp-depot" data-clp-theme="<?php echo esc_attr($theme); ?>">
             <p class="clp-notice" id="clp-notice"><?php echo esc_html($notice); ?></p>
             <?php if (($settings['show_progress'] ?? '') === '1') : ?>
                 <?php
-                $deposits = CLP_DB::count_deposits();
+                $deposits = CLP_DB::count_deposits($theme);
                 $total_items = CLP_HelloAsso::count_items_cached();
                 $pct = $total_items > 0 ? min(100, (int) round($deposits / $total_items * 100)) : 0;
                 ?>
@@ -135,7 +177,7 @@ class CLP_Shortcode
                     <p class="clp-message clp-detail" id="clp-deposit-detail" aria-live="polite"></p>
                 </div>
 
-                <p class="clp-privacy"><?php echo wp_kses_post($settings['privacy_notice']); ?></p>
+                <p class="clp-privacy"><?php echo wp_kses_post(CLP_Settings::apply_placeholders((string) $settings['privacy_notice'], $theme)); ?></p>
             </form>
         </div>
         <?php
@@ -144,13 +186,17 @@ class CLP_Shortcode
 
     public static function render_check($atts = array()): string
     {
-        $atts = shortcode_atts(array(), $atts, 'clp_verification_depot');
+        list($theme, $err) = self::resolve_theme($atts);
+        if ($err !== '') {
+            return '<p class="clp-error">' . esc_html($err) . '</p>';
+        }
+        CLP_Settings::set_current($theme);
         static $instance = 0;
         $instance++;
         $uid = 'clp-check-' . $instance;
         ob_start();
         ?>
-        <div class="clp-check-wrap" id="<?php echo esc_attr($uid); ?>">
+        <div class="clp-check-wrap" id="<?php echo esc_attr($uid); ?>" data-clp-theme="<?php echo esc_attr($theme); ?>">
             <button type="button" class="clp-check-toggle"><?php echo esc_html(CLP_Settings::text('label_check')); ?></button>
             <div class="clp-check clp-hidden">
                 <label class="clp-label" for="<?php echo esc_attr($uid); ?>-email">Adresse e-mail utilisée pour l'achat du billet HelloAsso</label>
@@ -165,10 +211,15 @@ class CLP_Shortcode
 
     public static function render_preselection($atts = array()): string
     {
-        $rows = CLP_DB::preselected_list();
+        list($theme, $err) = self::resolve_theme($atts);
+        if ($err !== '') {
+            return '<p class="clp-error">' . esc_html($err) . '</p>';
+        }
+        CLP_Settings::set_current($theme);
+        $rows = CLP_DB::preselected_list($theme);
         ob_start();
         ?>
-        <div class="clp-preselect">
+        <div class="clp-preselect" data-clp-theme="<?php echo esc_attr($theme); ?>">
             <?php if ($rows === array()) : ?>
                 <p>Aucune contribution présélectionnée pour le moment.</p>
             <?php else : ?>

@@ -5,12 +5,39 @@ if (!defined('ABSPATH')) {
 
 class CLP_Admin
 {
+    const PER_PAGE = 50;
+
     public static function init(): void
     {
         add_action('admin_menu', array(__CLASS__, 'menu'));
         add_action('admin_post_clp_admin_delete_ticket', array(__CLASS__, 'delete_ticket'));
         add_action('admin_post_clp_admin_purge', array(__CLASS__, 'purge'));
         add_action('admin_post_clp_admin_toggle_preselected', array(__CLASS__, 'toggle_preselected'));
+    }
+
+    private static function suivi_url(string $theme = '', int $paged = 1): string
+    {
+        $url = admin_url('admin.php?page=contribalapelle-suivi');
+        if ($theme !== '') {
+            $url .= '&theme=' . rawurlencode($theme);
+        }
+        if ($paged > 1) {
+            $url .= '&paged=' . $paged;
+        }
+        return $url;
+    }
+
+    /**
+     * Thème sélectionné dans le suivi (GET ?theme=), défaut : premier appel.
+     */
+    private static function current_theme_param(): string
+    {
+        $theme = isset($_GET['theme']) ? CLP_Settings::sanitize_code(sanitize_text_field(wp_unslash($_GET['theme']))) : '';
+        if ($theme === '' || !CLP_Settings::theme_exists($theme)) {
+            $calls = CLP_Settings::calls();
+            $theme = $calls !== array() ? (string) array_key_first($calls) : '';
+        }
+        return $theme;
     }
 
     public static function toggle_preselected(): void
@@ -20,12 +47,14 @@ class CLP_Admin
             wp_die('Accès refusé.');
         }
         $ticket = isset($_POST['ticket']) ? sanitize_text_field(wp_unslash($_POST['ticket'])) : '';
+        $theme = isset($_POST['theme']) ? CLP_Settings::sanitize_code(sanitize_text_field(wp_unslash($_POST['theme']))) : '';
+        $paged = max(1, (int) ($_POST['paged'] ?? 1));
         $value = !empty($_POST['preselected']) ? 1 : 0;
-        if ($ticket !== '') {
-            CLP_DB::set_preselected($ticket, $value);
-            CLP_DB::log('admin', $ticket, 'success', 'preselection', $value ? 'ajoutée' : 'retirée');
+        if ($ticket !== '' && $theme !== '') {
+            CLP_DB::set_preselected($ticket, $value, $theme);
+            CLP_DB::log('admin', $ticket, 'success', 'preselection', $value ? 'ajoutée' : 'retirée', $theme);
         }
-        wp_safe_redirect(admin_url('admin.php?page=contribalapelle-suivi'));
+        wp_safe_redirect(self::suivi_url($theme, $paged));
         exit;
     }
 
@@ -49,12 +78,14 @@ class CLP_Admin
             wp_die('Accès refusé.');
         }
         $ticket = isset($_POST['ticket']) ? sanitize_text_field(wp_unslash($_POST['ticket'])) : '';
-        if ($ticket !== '') {
+        $theme = isset($_POST['theme']) ? CLP_Settings::sanitize_code(sanitize_text_field(wp_unslash($_POST['theme']))) : '';
+        $paged = max(1, (int) ($_POST['paged'] ?? 1));
+        if ($ticket !== '' && $theme !== '') {
             global $wpdb;
-            $wpdb->delete(CLP_DB::tickets_table(), array('ticket' => $ticket), array('%s'));
-            CLP_DB::log('admin', $ticket, 'success', 'suppression-ticket', 'manuelle (admin)');
+            $wpdb->delete(CLP_DB::tickets_table(), array('theme' => $theme, 'ticket' => $ticket), array('%s', '%s'));
+            CLP_DB::log('admin', $ticket, 'success', 'suppression-ticket', 'manuelle (admin)', $theme);
         }
-        wp_safe_redirect(admin_url('admin.php?page=contribalapelle-suivi'));
+        wp_safe_redirect(self::suivi_url($theme, $paged));
         exit;
     }
 
@@ -64,11 +95,12 @@ class CLP_Admin
         if (!current_user_can('manage_options')) {
             wp_die('Accès refusé.');
         }
-        global $wpdb;
-        $wpdb->query('TRUNCATE TABLE ' . CLP_DB::tickets_table());
-        $wpdb->query('TRUNCATE TABLE ' . CLP_DB::logs_table());
-        CLP_DB::log('admin', '', 'success', 'purge-rgpd', 'toutes les données supprimées (tickets + journal)');
-        wp_safe_redirect(admin_url('admin.php?page=contribalapelle-suivi'));
+        $theme = isset($_POST['theme']) ? CLP_Settings::sanitize_code(sanitize_text_field(wp_unslash($_POST['theme']))) : '';
+        if ($theme !== '' && CLP_Settings::theme_exists($theme)) {
+            CLP_DB::purge_theme($theme);
+            CLP_DB::log('admin', '', 'success', 'purge-rgpd', 'données de l\'appel « ' . $theme . ' » supprimées (tickets + journal)', $theme);
+        }
+        wp_safe_redirect(self::suivi_url($theme));
         exit;
     }
 
@@ -77,21 +109,67 @@ class CLP_Admin
         if (!current_user_can('manage_options')) {
             wp_die('Accès refusé.');
         }
-        $logs = CLP_DB::recent_logs(200);
-        $tickets = CLP_DB::recent_tickets(200);
+        $calls = CLP_Settings::calls();
+        $theme = self::current_theme_param();
+        CLP_Settings::set_current($theme);
+        $paged = max(1, (int) (isset($_GET['paged']) ? $_GET['paged'] : 1));
+        $per_page = self::PER_PAGE;
+        $logs = CLP_DB::recent_logs($theme, $paged, $per_page);
+        $total_logs = CLP_DB::count_logs($theme);
+        $total_pages = max(1, (int) ceil($total_logs / $per_page));
+        $tickets = CLP_DB::recent_tickets($theme, 200);
         ?>
         <div class="wrap">
             <h1>Contribalapelle — Suivi des dépôts <span class="clp-version">v<?php echo esc_html(CLP_VERSION); ?></span></h1>
-            <p>Chaque tentative (vérification ou dépôt, réussie ou refusée) est journalisée. Les données sont supprimées après la publication du numéro de la revue.</p>
+
+            <?php if (count($calls) > 1) : ?>
+                <form method="get" action="<?php echo esc_url(admin_url('admin.php')); ?>" style="margin: 0.5em 0 1em;">
+                    <input type="hidden" name="page" value="contribalapelle-suivi">
+                    <label for="clp-suivi-theme"><strong>Appel (thème) :</strong></label>
+                    <select id="clp-suivi-theme" name="theme" onchange="this.form.submit();">
+                        <?php foreach ($calls as $t => $call) : ?>
+                            <option value="<?php echo esc_attr($t); ?>" <?php selected($t, $theme); ?>><?php echo esc_html($t . ' — ' . $call['appel_label']); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <noscript><button type="submit" class="button">Afficher</button></noscript>
+                </form>
+            <?php else : ?>
+                <p><strong>Appel suivi :</strong> <code><?php echo esc_html($theme); ?></code>
+                    <?php if ($theme !== '') : ?>— <?php echo esc_html((string) ($calls[$theme]['appel_label'] ?? '')); ?><?php endif; ?>
+                </p>
+            <?php endif; ?>
+            <p>
+                <a class="button" href="<?php echo esc_url(admin_url('options-general.php?page=contribalapelle&theme=' . rawurlencode($theme))); ?>">Réglages de cet appel</a>
+                <a class="button" href="<?php echo esc_url(admin_url('options-general.php?page=contribalapelle')); ?>">Tous les appels</a>
+            </p>
+            <p>Chaque tentative (vérification ou dépôt, réussie ou refusée) est journalisée pour cet appel. Les données sont supprimées après la publication du numéro de la revue.</p>
             <p>
                 <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;">
                     <input type="hidden" name="action" value="clp_admin_purge">
+                    <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
                     <?php wp_nonce_field('clp_admin_purge'); ?>
-                    <button type="submit" class="button" onclick="return confirm('Supprimer TOUTES les données (tickets + journal) ? Opération RGPD, à faire après la publication du numéro.');">Purger toutes les données (RGPD)</button>
+                    <button type="submit" class="button" onclick="return confirm('Supprimer TOUTES les données de l\'appel « <?php echo esc_js($theme); ?> » (tickets + journal de cet appel) ? Opération RGPD, à faire après la publication du numéro.');">Purger les données de cet appel (RGPD)</button>
                 </form>
             </p>
 
-            <h2>Journal des opérations</h2>
+            <h2>Journal des opérations — appel « <?php echo esc_html($theme); ?> » (<?php echo esc_html((string) $total_logs); ?> entrées)</h2>
+            <?php if ($total_pages > 1) : ?>
+                <div class="tablenav">
+                    <div class="tablenav-pages">
+                        <?php
+                        echo paginate_links(array(
+                            'base' => add_query_arg(array('paged' => '%#%', 'theme' => $theme), admin_url('admin.php?page=contribalapelle-suivi')),
+                            'format' => '',
+                            'prev_text' => '&laquo; Précédent',
+                            'next_text' => 'Suivant &raquo;',
+                            'current' => $paged,
+                            'total' => $total_pages,
+                        ));
+                        ?>
+                        <span class="displaying-num">Page <?php echo esc_html((string) $paged); ?> / <?php echo esc_html((string) $total_pages); ?></span>
+                    </div>
+                </div>
+            <?php endif; ?>
             <table class="widefat striped">
                 <thead>
                     <tr><th>Date (Paris)</th><th>Action</th><th>Ticket</th><th>Statut</th><th>Motif</th><th>Détail</th></tr>
@@ -108,12 +186,28 @@ class CLP_Admin
                     </tr>
                 <?php endforeach; ?>
                 <?php if ($logs === array()) : ?>
-                    <tr><td colspan="6">Aucune opération enregistrée.</td></tr>
+                    <tr><td colspan="6">Aucune opération enregistrée pour cet appel.</td></tr>
                 <?php endif; ?>
                 </tbody>
             </table>
+            <?php if ($total_pages > 1) : ?>
+                <div class="tablenav">
+                    <div class="tablenav-pages">
+                        <?php
+                        echo paginate_links(array(
+                            'base' => add_query_arg(array('paged' => '%#%', 'theme' => $theme), admin_url('admin.php?page=contribalapelle-suivi')),
+                            'format' => '',
+                            'prev_text' => '&laquo; Précédent',
+                            'next_text' => 'Suivant &raquo;',
+                            'current' => $paged,
+                            'total' => $total_pages,
+                        ));
+                        ?>
+                    </div>
+                </div>
+            <?php endif; ?>
 
-            <h2>Tickets et contributions déposées</h2>
+            <h2>Tickets et contributions déposées — appel « <?php echo esc_html($theme); ?> »</h2>
             <table class="widefat striped">
                 <thead>
                     <tr><th>Ticket</th><th>Commande HelloAsso</th><th>E-mail</th><th>Sous-catégorie</th><th>Code humain</th><th>Présélection</th><th>Chemin Dropbox</th><th>Dépôt</th><th>Mise à jour</th><th>Actions</th></tr>
@@ -130,6 +224,8 @@ class CLP_Admin
                             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                                 <input type="hidden" name="action" value="clp_admin_toggle_preselected">
                                 <input type="hidden" name="ticket" value="<?php echo esc_attr((string) $t['ticket']); ?>">
+                                <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
+                                <input type="hidden" name="paged" value="<?php echo esc_attr((string) $paged); ?>">
                                 <?php wp_nonce_field('clp_admin_toggle_preselected'); ?>
                                 <input type="checkbox" name="preselected" value="1" <?php checked(!empty($t['preselected'])); ?> onchange="this.form.submit()" title="Cocher = contribution présélectionnée (visible via [clp_preselection])">
                             </form>
@@ -141,6 +237,8 @@ class CLP_Admin
                             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" onsubmit="return confirm('Supprimer ce ticket de la base (le fichier Dropbox n\'est PAS supprimé) ?');">
                                 <input type="hidden" name="action" value="clp_admin_delete_ticket">
                                 <input type="hidden" name="ticket" value="<?php echo esc_attr((string) $t['ticket']); ?>">
+                                <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
+                                <input type="hidden" name="paged" value="<?php echo esc_attr((string) $paged); ?>">
                                 <?php wp_nonce_field('clp_admin_delete_ticket'); ?>
                                 <button type="submit" class="button button-small">Supprimer</button>
                             </form>
@@ -148,7 +246,7 @@ class CLP_Admin
                     </tr>
                 <?php endforeach; ?>
                 <?php if ($tickets === array()) : ?>
-                    <tr><td colspan="10">Aucun ticket enregistré.</td></tr>
+                    <tr><td colspan="10">Aucun ticket enregistré pour cet appel.</td></tr>
                 <?php endif; ?>
                 </tbody>
             </table>

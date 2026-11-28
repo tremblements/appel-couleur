@@ -122,6 +122,7 @@ permanent **sans passer l'app en production** :
 2. Ouvrez dans votre navigateur (connecté au compte Dropbox de la revue), avec la **vraie** App key :
    `https://www.dropbox.com/oauth2/authorize?client_id=<APP_KEY>&response_type=code&token_access_type=offline&redirect_uri=<URL_ENCODEE_DE_LA_REDIRECT_URI>`
    → « Autoriser » → la page est redirigée vers `https://www.pourtant.fr/?code=XXXX…` : copiez ce `code`.
+  (depuis la v1.5.6, l'URL d'autorisation pré-remplie avec l'App key s'affiche directement dans la section « Échanger un code OAuth » de la liste des appels)
 3. Dans **Réglages → Contribalapelle → Dropbox** : remplissez d'abord **App Key** et **App Secret**,
    enregistrez, puis collez le `code` dans le champ **« Échanger un code OAuth »** et cliquez sur
    « Échanger contre le refresh token ». Le plugin fait l'appel au point token OAuth et enregistre

@@ -839,6 +839,15 @@ class CLP_Settings
             </script>
 
             <h2>Échanger un code OAuth Dropbox (usage unique)</h2>
+            <?php if (!empty($g['dropbox_client_id'])) : ?>
+                <?php $clp_auth_url = 'https://www.dropbox.com/oauth2/authorize?client_id=' . rawurlencode($g['dropbox_client_id']) . '&response_type=code&token_access_type=offline&redirect_uri=' . rawurlencode(home_url('/')); ?>
+                <p class="description">1) Vérifiez dans l'App Console que l'URL de redirection <code><?php echo esc_html(home_url('/')); ?></code> est bien enregistrée (Settings → OAuth 2 → Redirect URIs), et que les permissions incluent <code>files.content.write</code>, <code>files.content.read</code>, <code>files.metadata.write</code>, <code>account_info.read</code>.<br>
+                2) Ouvrez cette URL dans votre navigateur (compte Dropbox propriétaire de l'app) et cliquez « Autoriser » :<br>
+                <code style="word-break:break-all;"><?php echo esc_html($clp_auth_url); ?></code><br>
+                3) Dropbox redirige vers <code><?php echo esc_html(home_url('/')); ?>?code=XXXX…</code> : copiez ce <code>code</code> et collez-le ci-dessous.</p>
+            <?php else : ?>
+                <p class="description">Renseignez d'abord l'« App Key Dropbox » dans la section ci-dessus et enregistrez : l'URL d'autorisation pré-remplie apparaîtra ici.</p>
+            <?php endif; ?>
             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                 <input type="hidden" name="action" value="clp_admin_dropbox_exchange">
                 <?php wp_nonce_field('clp_admin_dropbox_exchange'); ?>

@@ -75,7 +75,12 @@ payeur est lu sur la commande (message de confirmation) et sert aussi à retrouv
 déposant s'identifie par e-mail. Si plusieurs billets ont été achetés avec la même adresse, l'e-mail
 désigne le premier billet non encore déposé.
 
-## 4. Dropbox
+## 4. Dropbox (commun à tous les appels)
+
+La configuration Dropbox (Access Token / App key / App secret / Refresh token + échange OAuth) est **commune à
+tous les appels** : elle se règle une seule fois sur la page liste (**Réglages → Contribalapelle**, section
+« Dropbox (commun à tous les appels) »). Chaque appel dépose ensuite dans son propre dossier
+`Depots-<theme>/` de cette même Dropbox.
 
 | Champ | Où le trouver |
 | --- | --- |

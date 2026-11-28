@@ -7,11 +7,50 @@ class CLP_Settings
 {
     const OPTION_KEY = 'clp_calls'; // option : array( <theme> => array(réglages de l'appel) )
     const LEGACY_OPTION_KEY = 'clp_settings'; // ancien stockage mono-appel (migration auto)
+    const GLOBAL_OPTION_KEY = 'clp_global'; // option : config COMMUNE à tous les appels (Dropbox)
     const SETTINGS_GROUP = 'clp_settings_group';
     const SETTINGS_PAGE = 'contribalapelle';
 
     /** @var string|null Thème de l'appel courant dans la requête */
     private static $current_theme = null;
+
+    const DROPBOX_KEYS = array('dropbox_token', 'dropbox_client_id', 'dropbox_client_secret', 'dropbox_refresh_token');
+
+    /**
+     * Config Dropbox COMMUNE à tous les appels (option clp_global).
+     */
+    public static function global_settings(): array
+    {
+        $saved = get_option(self::GLOBAL_OPTION_KEY, array());
+        if (!is_array($saved)) {
+            $saved = array();
+        }
+        $defaults = self::defaults();
+        $out = array();
+        foreach (self::DROPBOX_KEYS as $k) {
+            $out[$k] = isset($saved[$k]) ? (string) $saved[$k] : (string) $defaults[$k];
+        }
+        return $out;
+    }
+
+    public static function sanitize_global($input): array
+    {
+        $clean = self::global_settings();
+        if (!is_array($input)) {
+            return $clean;
+        }
+        foreach (self::DROPBOX_KEYS as $k) {
+            if (array_key_exists($k, $input)) {
+                $clean[$k] = sanitize_text_field((string) $input[$k]);
+            }
+        }
+        return $clean;
+    }
+
+    public static function update_global(array $values): void
+    {
+        update_option(self::GLOBAL_OPTION_KEY, self::sanitize_global($values));
+    }
 
     public static function init(): void
     {
@@ -32,20 +71,41 @@ class CLP_Settings
     public static function migrate(): void
     {
         $calls = get_option(self::OPTION_KEY, null);
-        if (is_array($calls) && $calls !== array()) {
-            return;
+        if (!is_array($calls) || $calls === array()) {
+            $legacy = get_option(self::LEGACY_OPTION_KEY, array());
+            if (is_array($legacy) && $legacy !== array()) {
+                $theme = self::sanitize_code((string) ($legacy['appel_name'] ?? ''));
+                if ($theme === '') {
+                    $theme = 'appel';
+                }
+                $legacy['theme'] = $theme;
+                $legacy['appel_name'] = $theme;
+                $calls = array($theme => $legacy);
+                update_option(self::OPTION_KEY, $calls);
+            }
         }
-        $legacy = get_option(self::LEGACY_OPTION_KEY, array());
-        if (!is_array($legacy) || $legacy === array()) {
-            return;
+        // Config Dropbox commune : reprise du premier appel (ou de l'ancien réglage mono-appel).
+        $global = get_option(self::GLOBAL_OPTION_KEY, null);
+        if (!is_array($global) || $global === array()) {
+            $source = null;
+            if (is_array($calls) && $calls !== array()) {
+                $first = reset($calls);
+                if (is_array($first)) {
+                    $source = $first;
+                }
+            }
+            if ($source === null) {
+                $legacy = get_option(self::LEGACY_OPTION_KEY, array());
+                if (is_array($legacy)) {
+                    $source = $legacy;
+                }
+            }
+            $g = array();
+            foreach (self::DROPBOX_KEYS as $k) {
+                $g[$k] = ($source !== null && isset($source[$k])) ? (string) $source[$k] : '';
+            }
+            update_option(self::GLOBAL_OPTION_KEY, $g);
         }
-        $theme = self::sanitize_code((string) ($legacy['appel_name'] ?? ''));
-        if ($theme === '') {
-            $theme = 'appel';
-        }
-        $legacy['theme'] = $theme;
-        $legacy['appel_name'] = $theme;
-        update_option(self::OPTION_KEY, array($theme => $legacy));
     }
 
     public static function sanitize_code(string $code): string
@@ -136,16 +196,13 @@ class CLP_Settings
         }
         $base = admin_url('options-general.php?page=contribalapelle');
         $code = isset($_POST['oauth_code']) ? sanitize_text_field(wp_unslash($_POST['oauth_code'])) : '';
-        self::set_current(isset($_POST['theme']) ? sanitize_text_field(wp_unslash($_POST['theme'])) : '');
-        $theme = self::current_theme();
-        $base .= '&theme=' . rawurlencode($theme);
-        $s = self::get($theme !== '' ? $theme : null);
-        $client_id = !empty($s['dropbox_client_id']) ? (string) $s['dropbox_client_id']
+        $g = self::global_settings();
+        $client_id = !empty($g['dropbox_client_id']) ? (string) $g['dropbox_client_id']
             : (isset($_POST['client_id']) ? sanitize_text_field(wp_unslash($_POST['client_id'])) : '');
-        $client_secret = !empty($s['dropbox_client_secret']) ? (string) $s['dropbox_client_secret']
+        $client_secret = !empty($g['dropbox_client_secret']) ? (string) $g['dropbox_client_secret']
             : (isset($_POST['client_secret']) ? sanitize_text_field(wp_unslash($_POST['client_secret'])) : '');
         if ($code === '' || $client_id === '' || $client_secret === '') {
-            wp_safe_redirect($base . '&clp_msg=' . rawurlencode('Code OAuth, App key ou App secret manquant : remplissez les champs Dropbox ci-dessus et collez le code reçu.'));
+            wp_safe_redirect($base . '&clp_msg=' . rawurlencode('Code OAuth, App key ou App secret manquant : remplissez la section « Dropbox (commun à tous les appels) » puis collez le code reçu.'));
             exit;
         }
         $redirect_uri = home_url('/');
@@ -170,16 +227,15 @@ class CLP_Settings
             wp_safe_redirect($base . '&clp_msg=' . rawurlencode("Réponse sans refresh_token : vérifiez que l'URL d'autorisation contenait token_access_type=offline, et que le code n'a pas déjà été utilisé."));
             exit;
         }
-        $settings = self::get($theme !== '' ? $theme : null);
-        $settings['dropbox_client_id'] = $client_id;
-        $settings['dropbox_client_secret'] = $client_secret;
-        $settings['dropbox_refresh_token'] = (string) $body['refresh_token'];
-        $settings['dropbox_token'] = '';
-        self::update_call($theme, $settings);
+        $g['dropbox_client_id'] = $client_id;
+        $g['dropbox_client_secret'] = $client_secret;
+        $g['dropbox_refresh_token'] = (string) $body['refresh_token'];
+        $g['dropbox_token'] = '';
+        self::update_global($g);
         if (!empty($body['access_token'])) {
             set_transient('clp_dropbox_at_' . md5($client_id), (string) $body['access_token'], 14000);
         }
-        wp_safe_redirect($base . '&clp_msg=' . rawurlencode('Refresh token enregistré : les dépôts Dropbox sont maintenant permanents (renouvellement automatique).'));
+        wp_safe_redirect($base . '&clp_msg=' . rawurlencode('Refresh token enregistré (commun à tous les appels) : les dépôts Dropbox sont permanents (renouvellement automatique).'));
         exit;
     }
 
@@ -211,6 +267,9 @@ class CLP_Settings
         $call['window_close'] = '';
         $call['helloasso_form_slug'] = '';
         $call['test_ids'] = '';
+        foreach (self::DROPBOX_KEYS as $k) {
+            $call[$k] = '';
+        }
         $raw = self::calls_raw();
         $raw[$code] = $call;
         update_option(self::OPTION_KEY, $raw);
@@ -377,10 +436,15 @@ class CLP_Settings
             $theme = $calls !== array() ? (string) array_key_first($calls) : '';
         }
         if ($theme !== '' && isset($calls[$theme])) {
-            return $calls[$theme];
+            $call = $calls[$theme];
+        } else {
+            $call = self::defaults();
         }
-        $defaults = self::defaults();
-        return $defaults;
+        // La config Dropbox est commune à tous les appels : toujours prise dans clp_global.
+        foreach (self::global_settings() as $k => $v) {
+            $call[$k] = $v;
+        }
+        return $call;
     }
 
     /**
@@ -500,6 +564,10 @@ class CLP_Settings
             'type' => 'array',
             'sanitize_callback' => array(__CLASS__, 'sanitize'),
         ));
+        register_setting(self::SETTINGS_GROUP, self::GLOBAL_OPTION_KEY, array(
+            'type' => 'array',
+            'sanitize_callback' => array(__CLASS__, 'sanitize_global'),
+        ));
     }
 
     public static function sanitize($input): array
@@ -529,7 +597,7 @@ class CLP_Settings
             'label_poeme_long', 'label_poeme_court', 'label_photographie', 'label_illustration',
             'helloasso_api_url', 'helloasso_client_id', 'helloasso_client_secret',
             'helloasso_org_slug', 'helloasso_form_type', 'helloasso_form_slug',
-            'helloasso_ticket_field', 'dropbox_token', 'dropbox_client_id', 'dropbox_client_secret', 'dropbox_refresh_token',
+            'helloasso_ticket_field',
             'label_depose', 'label_ferme', 'label_check', 'label_verify_btn', 'label_continuer', 'label_valider', 'label_envoyer',
             'notice_ouvert', 'notice_avant', 'notice_clos', 'notice_rien', 'msg_verify_ok',
         );
@@ -572,6 +640,10 @@ class CLP_Settings
         if (!in_array($clean['helloasso_form_type'], array('Event', 'Donation', 'Membership', 'PaymentForm', 'Shop', 'CrowdFunding', 'Checkout'), true)) {
             $clean['helloasso_form_type'] = 'Event';
         }
+        // La config Dropbox n'est pas stockée par appel (voir clp_global).
+        foreach (self::DROPBOX_KEYS as $k) {
+            unset($clean[$k]);
+        }
         return $clean;
     }
 
@@ -595,6 +667,7 @@ class CLP_Settings
     public static function render_list(): void
     {
         $calls = self::calls();
+        $g = self::global_settings();
         $base = admin_url('options-general.php?page=' . self::SETTINGS_PAGE);
         ?>
         <div class="wrap">
@@ -671,7 +744,60 @@ class CLP_Settings
                 </table>
                 <?php submit_button('Créer cet appel', 'primary', 'submit', false); ?>
             </form>
-            <p class="description">Le nouvel appel reprend les identifiants Dropbox et API HelloAsso du premier appel existant : ajustez ensuite sa fenêtre, sa billetterie et ses textes dans sa page de réglages.</p>
+            <p class="description">Le nouvel appel reprend les identifiants API HelloAsso du premier appel existant (la configuration Dropbox est commune à tous les appels, voir ci-dessous) : réglez ensuite sa fenêtre, sa billetterie et ses textes dans sa page de réglages.</p>
+
+            <h2>Dropbox (commun à tous les appels)</h2>
+            <p class="description">Cette configuration est partagée par tous les appels : chaque appel dépose dans son propre dossier <code>Depots-&lt;theme&gt;/</code> de cette même Dropbox (app « Contribalapelle », accès App folder ou Full Dropbox).</p>
+            <form method="post" action="options.php">
+                <?php settings_fields(self::SETTINGS_GROUP); ?>
+                <table class="form-table">
+                    <tr>
+                        <th scope="row"><label for="clp-global-token">Access Token Dropbox (recommandé : laisser vide si refresh token rempli)</label></th>
+                        <td>
+                            <input type="password" class="regular-text" id="clp-global-token" name="clp_global[dropbox_token]" value="<?php echo esc_attr($g['dropbox_token']); ?>">
+                            <p class="description">Token généré (court, ~4 h). Préférable : remplir plutôt les 3 champs ci-dessous (App key / App secret / Refresh token) pour un renouvellement automatique permanent — plus de blocage.</p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="clp-global-cid">App Key Dropbox (client ID)</label></th>
+                        <td>
+                            <input type="text" class="regular-text" id="clp-global-cid" name="clp_global[dropbox_client_id]" value="<?php echo esc_attr($g['dropbox_client_id']); ?>">
+                            <p class="description">App Console → ton app → Settings → « App key ».</p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="clp-global-csecret">App Secret Dropbox (client secret)</label></th>
+                        <td>
+                            <input type="password" class="regular-text" id="clp-global-csecret" name="clp_global[dropbox_client_secret]" value="<?php echo esc_attr($g['dropbox_client_secret']); ?>">
+                            <p class="description">App Console → ton app → Settings → « App secret ».</p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="clp-global-rtoken">Refresh Token Dropbox</label></th>
+                        <td>
+                            <input type="password" class="regular-text" id="clp-global-rtoken" name="clp_global[dropbox_refresh_token]" value="<?php echo esc_attr($g['dropbox_refresh_token']); ?>">
+                            <p class="description">Obtenu automatiquement via le formulaire « Échanger un code OAuth » ci-dessous (recommandé), ou manuellement via le flux OAuth offline — voir docs/parametrage.md §4.</p>
+                        </td>
+                    </tr>
+                </table>
+                <?php submit_button(); ?>
+            </form>
+
+            <h2>Échanger un code OAuth Dropbox (usage unique)</h2>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                <input type="hidden" name="action" value="clp_admin_dropbox_exchange">
+                <?php wp_nonce_field('clp_admin_dropbox_exchange'); ?>
+                <table class="form-table">
+                    <tr>
+                        <th scope="row"><label for="clp-oauth-code">Code OAuth reçu après autorisation (<code>?code=…</code>)</label></th>
+                        <td>
+                            <input type="text" class="regular-text" id="clp-oauth-code" name="oauth_code" placeholder="code reçu après autorisation (?code=…)">
+                            <?php submit_button('Échanger contre le refresh token', 'secondary', 'submit', false); ?>
+                            <p class="description">Ouvrez l'URL d'autorisation Dropbox (App key renseignée ci-dessus, <code>token_access_type=offline</code>, redirect URI = <code><?php echo esc_html(home_url('/')); ?></code> — à enregistrer telle quelle dans l'app), autorisez, puis collez ici le <code>code</code> de l'URL de redirection. Le plugin enregistre automatiquement App key, App secret et le refresh token dans la section Dropbox ci-dessus (commun à tous les appels). Voir docs/parametrage.md §4.</p>
+                        </td>
+                    </tr>
+                </table>
+            </form>
         </div>
         <?php
     }
@@ -876,12 +1002,11 @@ class CLP_Settings
                 })();
                 </script>
 
-                <h2>Dropbox et limites</h2>
+                <h2>Dropbox</h2>
+                <p class="description">La configuration Dropbox (jetons, app OAuth) est <strong>commune à tous les appels</strong> : elle se règle sur la <a href="<?php echo esc_url(admin_url('options-general.php?page=' . self::SETTINGS_PAGE)); ?>">liste des appels</a>, section « Dropbox (commun à tous les appels) ». Chaque appel dépose dans son propre dossier <code>Depots-<?php echo esc_html($theme); ?>/</code> de cette même Dropbox.</p>
+
+                <h2>Limites</h2>
                 <table class="form-table">
-                    <tr><th scope="row">Access Token Dropbox (recommandé : laisser vide si refresh token rempli)</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][dropbox_token]" value="<?php echo esc_attr($s['dropbox_token']); ?>"><p class="description">Token généré (court, ~4 h). Préférable : remplir plutôt les 3 champs ci-dessous (App key / App secret / Refresh token) pour un renouvellement automatique permanent.</p></td></tr>
-                    <tr><th scope="row">App Key Dropbox (client ID)</th><td><input type="text" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][dropbox_client_id]" value="<?php echo esc_attr($s['dropbox_client_id']); ?>"><p class="description">App Console → ton app → Settings → « App key ».</p></td></tr>
-                    <tr><th scope="row">App Secret Dropbox (client secret)</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][dropbox_client_secret]" value="<?php echo esc_attr($s['dropbox_client_secret']); ?>"><p class="description">App Console → ton app → Settings → « App secret ».</p></td></tr>
-                    <tr><th scope="row">Refresh Token Dropbox</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][dropbox_refresh_token]" value="<?php echo esc_attr($s['dropbox_refresh_token']); ?>"><p class="description">Obtenu automatiquement via le formulaire « Échanger un code OAuth » ci-dessous (recommandé), ou manuellement via le flux OAuth offline — voir docs/parametrage.md §4.</p></td></tr>
                     <tr>
                         <th scope="row">Poids maximum par fichier (Mo)</th>
                         <td><input type="number" min="1" max="500" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][max_file_mb]" value="<?php echo esc_attr((string) $s['max_file_mb']); ?>"></td>
@@ -903,22 +1028,6 @@ class CLP_Settings
                 <?php submit_button(); ?>
             </form>
 
-            <h2>Échanger un code OAuth Dropbox (usage unique)</h2>
-            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-                <input type="hidden" name="action" value="clp_admin_dropbox_exchange">
-                <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
-                <?php wp_nonce_field('clp_admin_dropbox_exchange'); ?>
-                <table class="form-table">
-                    <tr>
-                        <th scope="row"><label for="clp-oauth-code">Code OAuth reçu après autorisation (<code>?code=…</code>)</label></th>
-                        <td>
-                            <input type="text" class="regular-text" id="clp-oauth-code" name="oauth_code" placeholder="code reçu après autorisation (?code=…)">
-                            <?php submit_button('Échanger contre le refresh token', 'secondary', 'submit', false); ?>
-                            <p class="description">Ouvrez l'URL d'autorisation Dropbox (App key renseignée ci-dessus, <code>token_access_type=offline</code>, redirect URI = <code><?php echo esc_html(home_url('/')); ?></code> — à enregistrer telle quelle dans l'app), autorisez, puis collez ici le <code>code</code> de l'URL de redirection. Le plugin enregistre automatiquement App key, App secret et le refresh token dans les réglages ci-dessus. Voir docs/parametrage.md §4.</p>
-                        </td>
-                    </tr>
-                </table>
-            </form>
         </div>
         <?php
     }

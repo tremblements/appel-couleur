@@ -93,6 +93,8 @@ tous les appels** : elle se règle une seule fois sur la page liste (**Réglages
 « Dropbox (commun à tous les appels) »). Chaque appel dépose ensuite dans son propre dossier
 `Depots-<theme>/` de cette même Dropbox.
 
+> Procédure complète, étape par étape (création de l'app, OAuth offline, dépannage) : voir **[connexion-dropbox.md](connexion-dropbox.md)**.
+
 | Champ | Où le trouver |
 | --- | --- |
 | Access Token | Procédure ci-dessous (App Console) |

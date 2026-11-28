@@ -49,7 +49,7 @@ est rangé dans Dropbox après vérification du ticket.
 
 1. Copier le dossier `contribalapelle/` dans `wp-content/plugins/`.
 2. Activer le plugin **Contribalapelle** dans l'admin WordPress.
-3. Renseigner les réglages : **Réglages → Contribalapelle** (voir `docs/parametrage.md` pour où trouver
+3. Renseigner les réglages : **Réglages → Contribalapelle** (voir `docs/parametrage.md` pour où trouver chaque valeur, et `docs/connexion-dropbox.md` pour la procédure Dropbox complète : OAuth offline, refresh token, test de connexion, dépannage)
    chaque valeur : identifiants API HelloAsso, token Dropbox, dates de la fenêtre, nom de l'appel).
 4. Créer une page WordPress contenant le shortcode `[contribalapelle]` et y intégrer la billetterie
    HelloAsso (options d'intégration proposées par HelloAsso).

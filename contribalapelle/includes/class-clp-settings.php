@@ -177,7 +177,7 @@ class CLP_Settings
         $settings['dropbox_token'] = '';
         self::update_call($theme, $settings);
         if (!empty($body['access_token'])) {
-            set_transient('clp_dropbox_access_token', (string) $body['access_token'], 14000);
+            set_transient('clp_dropbox_at_' . md5($client_id), (string) $body['access_token'], 14000);
         }
         wp_safe_redirect($base . '&clp_msg=' . rawurlencode('Refresh token enregistré : les dépôts Dropbox sont maintenant permanents (renouvellement automatique).'));
         exit;

@@ -85,9 +85,16 @@ class CLP_Dropbox
         return preg_replace('#/+#', '/', $path);
     }
 
+    private static function token_cache_key(): string
+    {
+        $s = CLP_Settings::get();
+        $id = !empty($s['dropbox_client_id']) ? (string) $s['dropbox_client_id'] : (string) $s['dropbox_token'];
+        return 'clp_dropbox_at_' . md5($id);
+    }
+
     private static function access_token(): string
     {
-        $cached = get_transient('clp_dropbox_access_token');
+        $cached = get_transient(self::token_cache_key());
         if (is_string($cached) && $cached !== '') {
             return $cached;
         }
@@ -107,7 +114,7 @@ class CLP_Dropbox
                 $body = json_decode(wp_remote_retrieve_body($response), true);
                 if (is_array($body) && !empty($body['access_token'])) {
                     $expires = isset($body['expires_in']) ? (int) $body['expires_in'] : 14400;
-                    set_transient('clp_dropbox_access_token', (string) $body['access_token'], max(300, $expires - 300));
+                    set_transient(self::token_cache_key(), (string) $body['access_token'], max(300, $expires - 300));
                     return (string) $body['access_token'];
                 }
             }
@@ -131,7 +138,7 @@ class CLP_Dropbox
 
         $response = wp_remote_request($url, $request_args);
         if (!is_wp_error($response) && wp_remote_retrieve_response_code($response) === 401) {
-            delete_transient('clp_dropbox_access_token');
+            delete_transient(self::token_cache_key());
             $token = self::access_token();
             if ($token !== '') {
                 $request_args['headers']['Authorization'] = 'Bearer ' . $token;

@@ -19,6 +19,20 @@ Sept catégories : fiction 500, fiction 250, haïku, poème long, poème court, 
 (texte : odt/docx/pdf ; photographie et illustration : jpg/jpeg/png/tif/tiff). Les libellés affichés sur le
 formulaire sont modifiables (utile pour chaque nouvel appel). Un dossier Dropbox est créé par catégorie.
 
+## 2 bis. Textes affichés (boutons et messages)
+
+Tous les intitulés de boutons et messages de la page publique sont modifiables dans **Réglages → Contribalapelle**
+(section « Textes affichés »), sans toucher au code :
+
+| Champ | Défaut | Remarque |
+| --- | --- | --- |
+| Bouton principal (dépôt ouvert) | `Je dépose` | Bouton du microcode `[contribalapelle]` |
+| Bouton quand l'appel est clos | `Dépôt fermé : appel clos` | Affiché désactivé/grisé à la place du bouton principal |
+| Bouton « Vérification dépôt » | `Vérification dépôt` | Microcode `[clp_verification_depot]` — **même taille** que le bouton principal |
+| Boutons du formulaire | `Vérifier mon inscription`, `Continuer`, `Valider le dépôt`, `Envoyer la vérification` | Étapes du dépôt et de la vérification |
+| Messages de fenêtre | `Dépôt ouvert jusqu'au {date}.` / `Le dépôt n'est pas encore ouvert. Ouverture le {date} (heure de Paris).` / `La période de dépôt est close depuis le {date} (heure de Paris).` / `La période de dépôt n'est pas configurée pour le moment.` | `{date}` = date formatée (ex. 12/12/2026 à 23:59) |
+| Message après vérification réussie | `Vous êtes bien inscrit à cet appel {appel}.` | `{appel}` = « Nom de l'appel affiché » |
+
 ## 3. HelloAsso (vérification des tickets)
 
 | Champ | Où le trouver |

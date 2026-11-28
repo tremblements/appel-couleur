@@ -141,7 +141,7 @@
                         if (confirmWrap) {
                             confirmWrap.classList.toggle('clp-hidden', !alreadyDeposited);
                         }
-                        setMessage(verifyMsg, 'Vous êtes bien inscrit à cet appel ' + (CLP_DATA.appel_label || '') + '.', true);
+                        setMessage(verifyMsg, (CLP_DATA.msg_verify_ok || ('Vous êtes bien inscrit à cet appel ' + (CLP_DATA.appel_label || '') + '.')), true);
                         stepCat.classList.remove('clp-hidden');
                     } else {
                         setMessage(verifyMsg, data.message || 'Identifiant invalide.', false);

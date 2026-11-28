@@ -181,6 +181,18 @@ class CLP_Settings
             'max_file_mb' => 25,
             'email_enabled' => '1',
             'privacy_notice' => "En déposant une contribution, vous acceptez que votre identifiant HelloAsso (numéro de ticket ou adresse e-mail utilisée pour l'achat), le type de contribution, la date de dépôt et votre adresse e-mail soient traités par l'association éditrice de la revue Pourtant, pour l'organisation de l'appel à contributions (intérêt légitime). Ces données sont conservées jusqu'à la publication du numéro, puis supprimées. L'inscription via la billetterie HelloAsso relève de la politique de confidentialité de HelloAsso.",
+            'label_depose' => 'Je dépose',
+            'label_ferme' => 'Dépôt fermé : appel clos',
+            'label_check' => 'Vérification dépôt',
+            'label_verify_btn' => 'Vérifier mon inscription',
+            'label_continuer' => 'Continuer',
+            'label_valider' => 'Valider le dépôt',
+            'label_envoyer' => 'Envoyer la vérification',
+            'notice_ouvert' => "Dépôt ouvert jusqu'au {date}.",
+            'notice_avant' => "Le dépôt n'est pas encore ouvert. Ouverture le {date} (heure de Paris).",
+            'notice_clos' => "La période de dépôt est close depuis le {date} (heure de Paris).",
+            'notice_rien' => "La période de dépôt n'est pas configurée pour le moment.",
+            'msg_verify_ok' => 'Vous êtes bien inscrit à cet appel {appel}.',
         );
     }
 
@@ -191,6 +203,20 @@ class CLP_Settings
             $saved = array();
         }
         return array_merge(self::defaults(), $saved);
+    }
+
+    /**
+     * Texte affichable configurable : repli sur la valeur par défaut si vide.
+     */
+    public static function text(string $key): string
+    {
+        $defaults = self::defaults();
+        if (!array_key_exists($key, $defaults)) {
+            return '';
+        }
+        $s = self::get();
+        $v = isset($s[$key]) ? trim((string) $s[$key]) : '';
+        return $v !== '' ? $v : (string) $defaults[$key];
     }
 
     public static function subcategories(): array
@@ -309,6 +335,8 @@ class CLP_Settings
             'helloasso_api_url', 'helloasso_client_id', 'helloasso_client_secret',
             'helloasso_org_slug', 'helloasso_form_type', 'helloasso_form_slug',
             'helloasso_ticket_field', 'dropbox_token', 'dropbox_client_id', 'dropbox_client_secret', 'dropbox_refresh_token',
+            'label_depose', 'label_ferme', 'label_check', 'label_verify_btn', 'label_continuer', 'label_valider', 'label_envoyer',
+            'notice_ouvert', 'notice_avant', 'notice_clos', 'notice_rien', 'msg_verify_ok',
         );
         foreach ($text_keys as $key) {
             if (array_key_exists($key, $input)) {
@@ -422,6 +450,31 @@ class CLP_Settings
                     <?php endforeach; ?>
                 </table>
 
+                <h2>Textes affichés (boutons et messages)</h2>
+                <table class="form-table">
+                    <?php
+                    $clp_text_fields = array(
+                        'label_depose' => 'Bouton principal quand le dépôt est ouvert',
+                        'label_ferme' => "Bouton quand l'appel est clos (désactivé, grisé)",
+                        'label_check' => 'Bouton « Vérification dépôt » (microcode [clp_verification_depot])',
+                        'label_verify_btn' => 'Bouton « Vérifier mon inscription »',
+                        'label_continuer' => 'Bouton « Continuer » (étape catégorie → fichier)',
+                        'label_valider' => 'Bouton « Valider le dépôt »',
+                        'label_envoyer' => 'Bouton « Envoyer la vérification »',
+                        'notice_ouvert' => 'Message quand le dépôt est ouvert — {date} = date de clôture',
+                        'notice_avant' => "Message avant l'ouverture — {date} = date d'ouverture",
+                        'notice_clos' => 'Message après la clôture — {date} = date de clôture',
+                        'notice_rien' => "Message si aucune fenêtre de dépôt n'est configurée",
+                        'msg_verify_ok' => "Message après vérification réussie — {appel} = nom de l'appel affiché",
+                    );
+                    foreach ($clp_text_fields as $key => $label) : ?>
+                    <tr>
+                        <th scope="row"><label for="clp-txt-<?php echo esc_attr($key); ?>"><?php echo esc_html($label); ?></label></th>
+                        <td><input type="text" class="regular-text" id="clp-txt-<?php echo esc_attr($key); ?>" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($key); ?>]" value="<?php echo esc_attr($s[$key] ?? ''); ?>"></td>
+                    </tr>
+                    <?php endforeach; ?>
+                </table>
+
                 <h2>Codes humains d'anonymisation (nommage des fichiers)</h2>
                 <table class="form-table">
                     <tr>
@@ -527,18 +580,6 @@ class CLP_Settings
                     <tr><th scope="row">App Secret Dropbox (client secret)</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[dropbox_client_secret]" value="<?php echo esc_attr($s['dropbox_client_secret']); ?>"><p class="description">App Console → ton app → Settings → « App secret ».</p></td></tr>
                     <tr><th scope="row">Refresh Token Dropbox</th><td><input type="password" class="regular-text" name="<?php echo esc_attr($o); ?>[dropbox_refresh_token]" value="<?php echo esc_attr($s['dropbox_refresh_token']); ?>"><p class="description">Obtenu automatiquement via le formulaire « Échanger un code OAuth » ci-dessous (recommandé), ou manuellement via le flux OAuth offline — voir docs/parametrage.md §4.</p></td></tr>
                     <tr>
-                        <th scope="row">Échanger un code OAuth (usage unique)</th>
-                        <td>
-                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-                                <input type="hidden" name="action" value="clp_admin_dropbox_exchange">
-                                <?php wp_nonce_field('clp_admin_dropbox_exchange'); ?>
-                                <input type="text" class="regular-text" name="oauth_code" placeholder="code reçu après autorisation (?code=…)"> 
-                                <button type="submit" class="button">Échanger contre le refresh token</button>
-                            </form>
-                            <p class="description">Ouvrez l'URL d'autorisation (App key renseignée, <code>token_access_type=offline</code>, redirect URI = <code><?php echo esc_html(home_url('/')); ?></code> — à enregistrer telle quelle dans l'app), autorisez, puis collez ici le <code>code</code> de l'URL de redirection. Le plugin enregistre automatiquement App key, App secret et le refresh token. Voir docs/parametrage.md §4.</p>
-                        </td>
-                    </tr>
-                    <tr>
                         <th scope="row">Poids maximum par fichier (Mo)</th>
                         <td><input type="number" min="1" max="500" name="<?php echo esc_attr($o); ?>[max_file_mb]" value="<?php echo esc_attr((string) $s['max_file_mb']); ?>"></td>
                     </tr>
@@ -557,6 +598,22 @@ class CLP_Settings
                 </table>
 
                 <?php submit_button(); ?>
+            </form>
+
+            <h2>Échanger un code OAuth Dropbox (usage unique)</h2>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                <input type="hidden" name="action" value="clp_admin_dropbox_exchange">
+                <?php wp_nonce_field('clp_admin_dropbox_exchange'); ?>
+                <table class="form-table">
+                    <tr>
+                        <th scope="row"><label for="clp-oauth-code">Code OAuth reçu après autorisation (<code>?code=…</code>)</label></th>
+                        <td>
+                            <input type="text" class="regular-text" id="clp-oauth-code" name="oauth_code" placeholder="code reçu après autorisation (?code=…)">
+                            <?php submit_button('Échanger contre le refresh token', 'secondary', 'submit', false); ?>
+                            <p class="description">Ouvrez l'URL d'autorisation Dropbox (App key renseignée ci-dessus, <code>token_access_type=offline</code>, redirect URI = <code><?php echo esc_html(home_url('/')); ?></code> — à enregistrer telle quelle dans l'app), autorisez, puis collez ici le <code>code</code> de l'URL de redirection. Le plugin enregistre automatiquement App key, App secret et le refresh token dans les réglages ci-dessus. Voir docs/parametrage.md §4.</p>
+                        </td>
+                    </tr>
+                </table>
             </form>
         </div>
         <?php

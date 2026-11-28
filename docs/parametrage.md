@@ -83,6 +83,11 @@ Bouton **« Tester la connexion Dropbox »** (sous le formulaire Dropbox de la l
 configuration enregistrée via un appel léger `users/get_current_account` (aucun fichier envoyé) et affiche le
 compte connecté ou l'erreur exacte (401/403 = jeton refusé → refaire l'échange OAuth).
 
+**Dépannage** : si un dépôt échoue avec `dropbox-non-configure` (ou `dropbox-refresh-echec`) dans le journal :
+la config `clp_global` est vide ou refusée. Elle est rechargée automatiquement depuis l'ancien réglage au
+premier chargement ; sinon resaisissez les 4 champs ci-dessus (ou refaites l'échange OAuth), enregistrez, puis
+cliquez sur « Tester la connexion Dropbox » — il doit répondre « Connexion OK — compte … ».
+
 La configuration Dropbox (Access Token / App key / App secret / Refresh token + échange OAuth) est **commune à
 tous les appels** : elle se règle une seule fois sur la page liste (**Réglages → Contribalapelle**, section
 « Dropbox (commun à tous les appels) »). Chaque appel dépose ensuite dans son propre dossier

@@ -415,6 +415,8 @@ class CLP_Upload
                 $msg = "Le service de dépôt est indisponible pour le moment. Réessayez plus tard : votre billet n'a pas été consommé.";
                 if ((string) $upload['error'] === 'dropbox-token-expire') {
                     $msg = "Le jeton Dropbox a expiré ou est invalide : régénérez-le dans la Dropbox App Console (expiration « No expiration » si proposée) et collez-le dans Réglages → Contribalapelle. Votre billet n'a pas été consommé.";
+                } elseif ((string) $upload['error'] === 'dropbox-non-configure' || (string) $upload['error'] === 'dropbox-refresh-echec') {
+                    $msg = "La configuration Dropbox est manquante ou refusée : vérifiez la section « Dropbox (commun à tous les appels) » dans Réglages → Contribalapelle, puis cliquez sur « Tester la connexion Dropbox ». Votre billet n'a pas été consommé.";
                 }
                 return array(array(
                     'success' => false,

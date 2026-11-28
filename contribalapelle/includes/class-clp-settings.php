@@ -72,8 +72,8 @@ class CLP_Settings
     public static function migrate(): void
     {
         $calls = get_option(self::OPTION_KEY, null);
+        $legacy = get_option(self::LEGACY_OPTION_KEY, array());
         if (!is_array($calls) || $calls === array()) {
-            $legacy = get_option(self::LEGACY_OPTION_KEY, array());
             if (is_array($legacy) && $legacy !== array()) {
                 $theme = self::sanitize_code((string) ($legacy['appel_name'] ?? ''));
                 if ($theme === '') {
@@ -85,27 +85,45 @@ class CLP_Settings
                 update_option(self::OPTION_KEY, $calls);
             }
         }
-        // Config Dropbox commune : reprise du premier appel (ou de l'ancien réglage mono-appel).
-        $global = get_option(self::GLOBAL_OPTION_KEY, null);
-        if (!is_array($global) || $global === array()) {
-            $source = null;
-            if (is_array($calls) && $calls !== array()) {
-                $first = reset($calls);
-                if (is_array($first)) {
-                    $source = $first;
-                }
-            }
-            if ($source === null) {
-                $legacy = get_option(self::LEGACY_OPTION_KEY, array());
-                if (is_array($legacy)) {
-                    $source = $legacy;
-                }
-            }
-            $g = array();
+        // Config Dropbox commune (clp_global) : reprise de la première source qui en a une
+        // (un appel, puis l'ancien réglage mono-appel), tant que clp_global est vide.
+        $global = get_option(self::GLOBAL_OPTION_KEY, array());
+        $has_global = false;
+        if (is_array($global)) {
             foreach (self::DROPBOX_KEYS as $k) {
-                $g[$k] = ($source !== null && isset($source[$k])) ? (string) $source[$k] : '';
+                if (!empty($global[$k])) { $has_global = true; break; }
             }
-            update_option(self::GLOBAL_OPTION_KEY, $g);
+        }
+        if (!$has_global) {
+            $candidates = array();
+            if (is_array($calls)) {
+                foreach ($calls as $c) {
+                    if (is_array($c)) {
+                        $candidates[] = $c;
+                    }
+                }
+            }
+            if (is_array($legacy)) {
+                $candidates[] = $legacy;
+            }
+            foreach ($candidates as $c) {
+                $has = false;
+                foreach (self::DROPBOX_KEYS as $k) {
+                    if (!empty($c[$k])) { $has = true; break; }
+                }
+                if ($has) {
+                    $g = array();
+                    foreach (self::DROPBOX_KEYS as $k) {
+                        $g[$k] = isset($c[$k]) ? (string) $c[$k] : '';
+                    }
+                    update_option(self::GLOBAL_OPTION_KEY, $g);
+                    break;
+                }
+            }
+        }
+        // Une fois les appels en place, l'ancien réglage mono-appel n'est plus utile.
+        if (is_array($calls) && $calls !== array() && get_option(self::LEGACY_OPTION_KEY) !== false) {
+            delete_option(self::LEGACY_OPTION_KEY);
         }
     }
 

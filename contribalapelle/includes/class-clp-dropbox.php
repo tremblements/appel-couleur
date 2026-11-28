@@ -92,8 +92,12 @@ class CLP_Dropbox
         return 'clp_dropbox_at_' . md5($id);
     }
 
+    /** @var string Raison de l'absence de token (« non-configure », « refresh-echec ») — diagnostic */
+    public static $last_token_error = '';
+
     private static function access_token(): string
     {
+        self::$last_token_error = '';
         $cached = get_transient(self::token_cache_key());
         if (is_string($cached) && $cached !== '') {
             return $cached;
@@ -118,10 +122,19 @@ class CLP_Dropbox
                     return (string) $body['access_token'];
                 }
             }
+            // Le renouvellement a échoué : on tente au moins l'Access Token saisi manuellement.
+            self::$last_token_error = 'refresh-echec';
+            if (!empty($s['dropbox_token'])) {
+                return (string) $s['dropbox_token'];
+            }
             return '';
         }
 
-        return (string) $s['dropbox_token'];
+        if (!empty($s['dropbox_token'])) {
+            return (string) $s['dropbox_token'];
+        }
+        self::$last_token_error = 'non-configure';
+        return '';
     }
 
     private static function call(string $url, array $request_args): array
@@ -129,7 +142,8 @@ class CLP_Dropbox
         $request_args['method'] = 'POST';
         $token = self::access_token();
         if ($token === '') {
-            return array('error' => 'dropbox-non-configure', 'code' => 0, 'body' => null);
+            $err = self::$last_token_error === 'refresh-echec' ? 'dropbox-refresh-echec' : 'dropbox-non-configure';
+            return array('error' => $err, 'code' => 0, 'body' => null);
         }
         if (!isset($request_args['headers']) || !is_array($request_args['headers'])) {
             $request_args['headers'] = array();

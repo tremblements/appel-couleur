@@ -915,6 +915,7 @@ class CLP_Settings
                 </table>
 
                 <h2>Textes affichés (boutons et messages)</h2>
+                <p class="description">Variables disponibles dans tous ces textes, <strong>y compris les intitulés de boutons</strong> : <code>{theme}</code> (nom affiché de l'appel), <code>{appel}</code> (idem), <code>{date}</code> (date de la fenêtre de dépôt).</p>
                 <table class="form-table">
                     <?php
                     $clp_text_fields = array(

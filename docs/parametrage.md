@@ -38,7 +38,9 @@ formulaire sont modifiables (utile pour chaque nouvel appel). Un dossier Dropbox
 ## 2 bis. Textes affichés (boutons et messages)
 
 Tous les intitulés de boutons et messages de la page publique sont modifiables dans **Réglages → Contribalapelle**
-(section « Textes affichés »), sans toucher au code :
+(section « Textes affichés »), sans toucher au code. Les variables `{theme}` / `{appel}` (nom affiché de l'appel)
+et `{date}` fonctionnent dans **tous** ces textes, **y compris les intitulés de boutons** (ex. :
+`Vérification de mon inscription à « {theme} »`) :
 
 | Champ | Défaut | Remarque |
 | --- | --- | --- |

@@ -18,6 +18,14 @@ class CLP_Shortcode
     }
 
     /**
+     * Libellé de bouton configurable, avec variables ({theme}, {appel}, {date}).
+     */
+    private static function label(string $key, string $theme): string
+    {
+        return CLP_Settings::apply_placeholders(CLP_Settings::text($key), $theme);
+    }
+
+    /**
      * Résout le thème de l'appel visé par l'attribut theme="...".
      * Si l'attribut est absent et qu'un seul appel existe, celui-ci est utilisé.
      * @return array{0: string, 1: string} [theme, message d'erreur]
@@ -145,9 +153,9 @@ class CLP_Shortcode
                 </div>
             <?php endif; ?>
             <?php if ($window['status'] === 'closed') : ?>
-                <button type="button" class="clp-toggle clp-toggle-closed" id="clp-toggle" disabled><?php echo esc_html(CLP_Settings::text('label_ferme')); ?></button>
+                <button type="button" class="clp-toggle clp-toggle-closed" id="clp-toggle" disabled><?php echo esc_html(self::label('label_ferme', $theme)); ?></button>
             <?php else : ?>
-                <button type="button" class="clp-toggle" id="clp-toggle"><?php echo esc_html(CLP_Settings::text('label_depose')); ?></button>
+                <button type="button" class="clp-toggle" id="clp-toggle"><?php echo esc_html(self::label('label_depose', $theme)); ?></button>
             <?php endif; ?>
             <form class="clp-form<?php echo $hidden; ?><?php echo $read_only ? ' clp-readonly' : ''; ?>" id="clp-form" enctype="multipart/form-data" method="post"<?php echo $read_only ? ' aria-disabled="true"' : ''; ?>>
                 <div class="clp-step" id="clp-step-ticket">
@@ -157,14 +165,14 @@ class CLP_Shortcode
                     <label class="clp-label" for="clp-email">Votre e-mail (facultatif)</label>
                     <input type="email" id="clp-email" name="email" class="clp-input"<?php echo $disabled; ?>>
                     <p class="clp-hint">Utilisé uniquement pour le message de confirmation si HelloAsso ne le fournit pas.</p>
-                    <button type="button" class="clp-btn" id="clp-verify-btn"<?php echo $disabled; ?>><?php echo esc_html(CLP_Settings::text('label_verify_btn')); ?></button>
+                    <button type="button" class="clp-btn" id="clp-verify-btn"<?php echo $disabled; ?>><?php echo esc_html(self::label('label_verify_btn', $theme)); ?></button>
                     <p class="clp-message" id="clp-verify-message" aria-live="polite"></p>
                 </div>
 
                 <div class="clp-step clp-hidden" id="clp-step-cat">
                     <label class="clp-label" for="clp-subcategory">Catégorie de contribution</label>
                     <select id="clp-subcategory" name="subcategory" class="clp-input"<?php echo $disabled; ?>></select>
-                    <button type="button" class="clp-btn clp-next" id="clp-to-file"<?php echo $disabled; ?>><?php echo esc_html(CLP_Settings::text('label_continuer')); ?></button>
+                    <button type="button" class="clp-btn clp-next" id="clp-to-file"<?php echo $disabled; ?>><?php echo esc_html(self::label('label_continuer', $theme)); ?></button>
                 </div>
 
                 <div class="clp-step clp-hidden" id="clp-step-file">
@@ -172,7 +180,7 @@ class CLP_Shortcode
                     <input type="file" id="clp-file" name="file" class="clp-file" required<?php echo $disabled; ?>>
                     <p class="clp-hint" id="clp-file-hint"></p>
                     <label class="clp-confirm clp-hidden" id="clp-confirm-wrap"><input type="checkbox" id="clp-confirm-replace" value="1"<?php echo $disabled; ?>> J'ai déjà déposé une contribution avec ce billet : je confirme vouloir l'effacer et la remplacer par ce nouveau fichier (la catégorie peut changer).</label>
-                    <button type="submit" class="clp-btn clp-submit" id="clp-submit"<?php echo $disabled; ?>><?php echo esc_html(CLP_Settings::text('label_valider')); ?></button>
+                    <button type="submit" class="clp-btn clp-submit" id="clp-submit"<?php echo $disabled; ?>><?php echo esc_html(self::label('label_valider', $theme)); ?></button>
                     <p class="clp-message" id="clp-deposit-message" aria-live="polite"></p>
                     <p class="clp-message clp-detail" id="clp-deposit-detail" aria-live="polite"></p>
                 </div>
@@ -197,11 +205,11 @@ class CLP_Shortcode
         ob_start();
         ?>
         <div class="clp-check-wrap" id="<?php echo esc_attr($uid); ?>" data-clp-theme="<?php echo esc_attr($theme); ?>">
-            <button type="button" class="clp-check-toggle"><?php echo esc_html(CLP_Settings::text('label_check')); ?></button>
+            <button type="button" class="clp-check-toggle"><?php echo esc_html(self::label('label_check', $theme)); ?></button>
             <div class="clp-check clp-hidden">
                 <label class="clp-label" for="<?php echo esc_attr($uid); ?>-email">Adresse e-mail utilisée pour l'achat du billet HelloAsso</label>
                 <input type="email" id="<?php echo esc_attr($uid); ?>-email" class="clp-input clp-check-email" required>
-                <button type="button" class="clp-btn clp-check-btn"><?php echo esc_html(CLP_Settings::text('label_envoyer')); ?></button>
+                <button type="button" class="clp-btn clp-check-btn"><?php echo esc_html(self::label('label_envoyer', $theme)); ?></button>
                 <p class="clp-message clp-check-message" aria-live="polite"></p>
             </div>
         </div>

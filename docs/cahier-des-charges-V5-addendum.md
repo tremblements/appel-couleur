@@ -64,12 +64,12 @@ par appel).
 ⚙️ Bouton **« Exporter le journal (CSV) »** : export de tout le journal de l'appel (CSV UTF-8, `;`,
 Excel), `journal-<theme>-<date>.csv`.
 ⚙️ Bouton **« Exporter les tickets (CSV) »** : export de tous les tickets de l'appel avec **toutes les
-infos**, dont la case « sélection » et les colonnes de **désanonymisation** (prénom, nom, nom d'auteur,
-adresse, code postal, ville, pays — lus dans la commande HelloAsso, « nom d'auteur » via champ personnalisé
-de la billetterie) : ces colonnes ne sont renseignées, à l'écran comme dans le CSV, **que si la case
-« sélection » de la ligne est cochée** (RGPD).
-⚙️ La case « sélection » ne s'enregistre plus à chaque coche (plus de rechargement de page) : on coche,
-puis on clique sur le bouton **✔️ en bout de ligne**.
+infos**, dont la case « sélection » et les colonnes d'**identité** (prénom, nom, nom d'auteur, adresse,
+code postal, ville, pays).
+⚙️ **v1.5.13 — correction du modèle d'identité** : ces champs sont **saisis manuellement par l'admin dans
+la ligne** (infos reçues des auteurs a posteriori), pas lus chez HelloAsso. Ils sont enregistrés **en base**
+lorsqu'on clique sur le bouton **✔️ Enregistrer** en bout de ligne (la case « sélection » reste dans sa propre
+colonne, isolée des champs) ; ils sont affichés en backoffice et exportés tels quels dans le CSV.
 
 ## ⚙️ Liste des présélectionnées : habillage (v1.5.12)
 

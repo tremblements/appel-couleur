@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 
 class CLP_DB
 {
-    const DB_VERSION = '5';
+    const DB_VERSION = '6';
 
     public static function tickets_table(): string
     {
@@ -48,6 +48,13 @@ class CLP_DB
             subcategory VARCHAR(32) NULL DEFAULT NULL,
             human_code VARCHAR(16) NULL DEFAULT NULL,
             preselected TINYINT(1) NOT NULL DEFAULT 0,
+            ident_prenom VARCHAR(128) NOT NULL DEFAULT '',
+            ident_nom VARCHAR(128) NOT NULL DEFAULT '',
+            ident_auteur VARCHAR(128) NOT NULL DEFAULT '',
+            ident_adresse VARCHAR(255) NOT NULL DEFAULT '',
+            ident_cp VARCHAR(32) NOT NULL DEFAULT '',
+            ident_ville VARCHAR(128) NOT NULL DEFAULT '',
+            ident_pays VARCHAR(64) NOT NULL DEFAULT '',
             dropbox_path VARCHAR(512) NULL DEFAULT NULL,
             status VARCHAR(16) NOT NULL DEFAULT 'pending',
             deposited_at DATETIME NULL DEFAULT NULL,
@@ -88,6 +95,13 @@ class CLP_DB
             'human_code' => "ADD COLUMN human_code VARCHAR(16) NULL DEFAULT NULL AFTER subcategory",
             'preselected' => "ADD COLUMN preselected TINYINT(1) NOT NULL DEFAULT 0 AFTER human_code",
             'payer_name' => "ADD COLUMN payer_name VARCHAR(128) NULL DEFAULT NULL AFTER payer_email",
+            'ident_prenom' => "ADD COLUMN ident_prenom VARCHAR(128) NOT NULL DEFAULT '' AFTER preselected",
+            'ident_nom' => "ADD COLUMN ident_nom VARCHAR(128) NOT NULL DEFAULT '' AFTER ident_prenom",
+            'ident_auteur' => "ADD COLUMN ident_auteur VARCHAR(128) NOT NULL DEFAULT '' AFTER ident_nom",
+            'ident_adresse' => "ADD COLUMN ident_adresse VARCHAR(255) NOT NULL DEFAULT '' AFTER ident_auteur",
+            'ident_cp' => "ADD COLUMN ident_cp VARCHAR(32) NOT NULL DEFAULT '' AFTER ident_adresse",
+            'ident_ville' => "ADD COLUMN ident_ville VARCHAR(128) NOT NULL DEFAULT '' AFTER ident_cp",
+            'ident_pays' => "ADD COLUMN ident_pays VARCHAR(64) NOT NULL DEFAULT '' AFTER ident_ville",
         ) as $col => $alter) {
             $exists = $wpdb->get_results("SHOW COLUMNS FROM {$tickets} LIKE '{$col}'");
             if ($exists === array()) {
@@ -195,6 +209,19 @@ class CLP_DB
             $data['deposited_at'] = $now;
         }
         $wpdb->update(self::tickets_table(), $data, array('theme' => $theme, 'ticket' => $ticket));
+    }
+
+    /**
+     * Enregistre les champs d'identité saisis par l'admin dans la ligne (tickets).
+     */
+    public static function save_identity(string $theme, string $ticket, array $fields): void
+    {
+        global $wpdb;
+        $data = array();
+        foreach (array('prenom', 'nom', 'auteur', 'adresse', 'cp', 'ville', 'pays') as $fk) {
+            $data['ident_' . $fk] = isset($fields[$fk]) ? substr((string) $fields[$fk], 0, 255) : '';
+        }
+        $wpdb->update(self::tickets_table(), $data, array('theme' => self::theme($theme), 'ticket' => $ticket));
     }
 
     public static function set_payer_name(string $ticket, string $name, string $theme = ''): void

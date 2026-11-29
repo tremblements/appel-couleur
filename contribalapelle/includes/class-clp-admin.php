@@ -49,10 +49,16 @@ class CLP_Admin
         fputcsv($out, array('Sélection', 'Ticket', 'Commande HelloAsso', 'E-mail', 'Prénom', 'Nom', "Nom d'auteur", 'Adresse', 'Code postal', 'Ville', 'Pays', 'Sous-catégorie', 'Code humain', 'Chemin Dropbox', 'Déposé le', 'Mis à jour le'), ';', '"', '\\');
         foreach ($rows as $t) {
             $sel = !empty($t['preselected']) ? '1' : '0';
-            $ident = array('prenom' => '', 'nom' => '', 'auteur' => '', 'adresse' => '', 'cp' => '', 'ville' => '', 'pays' => '');
-            if ($sel === '1' && !empty($t['order_id'])) {
-                $ident = CLP_HelloAsso::order_payer((string) $t['order_id'], $theme);
-            }
+            // Identité = saisie admin enregistrée en base (colonnes ident_*).
+            $ident = array(
+                'prenom' => (string) ($t['ident_prenom'] ?? ''),
+                'nom' => (string) ($t['ident_nom'] ?? ''),
+                'auteur' => (string) ($t['ident_auteur'] ?? ''),
+                'adresse' => (string) ($t['ident_adresse'] ?? ''),
+                'cp' => (string) ($t['ident_cp'] ?? ''),
+                'ville' => (string) ($t['ident_ville'] ?? ''),
+                'pays' => (string) ($t['ident_pays'] ?? ''),
+            );
             fputcsv($out, array(
                 $sel,
                 (string) $t['ticket'],
@@ -155,7 +161,13 @@ class CLP_Admin
         $value = !empty($_POST['preselected']) ? 1 : 0;
         if ($ticket !== '' && $theme !== '') {
             CLP_DB::set_preselected($ticket, $value, $theme);
-            CLP_DB::log('admin', $ticket, 'success', 'preselection', $value ? 'ajoutée' : 'retirée', $theme);
+            $ident = array();
+            foreach (array('prenom', 'nom', 'auteur', 'adresse', 'cp', 'ville', 'pays') as $fk) {
+                $raw = isset($_POST['ident_' . $fk]) ? wp_unslash($_POST['ident_' . $fk]) : '';
+                $ident[$fk] = is_string($raw) ? sanitize_text_field($raw) : '';
+            }
+            CLP_DB::save_identity($theme, $ticket, $ident);
+            CLP_DB::log('admin', $ticket, 'success', 'preselection', ($value ? 'ajoutée' : 'retirée') . ' + identité enregistrée', $theme);
         }
         wp_safe_redirect(self::suivi_url($theme, $paged));
         exit;
@@ -261,52 +273,50 @@ class CLP_Admin
                     <input type="hidden" name="action" value="clp_admin_export_tickets">
                     <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
                     <?php wp_nonce_field('clp_admin_export_tickets'); ?>
-                    <button type="submit" class="button button-small" title="Exporte tous les tickets de cet appel en CSV. Les colonnes d'identité (prénom, nom, nom d'auteur, adresse, CP, ville, pays) ne sont renseignées que pour les lignes dont la case « sélection » est cochée.">Exporter les tickets (CSV)</button>
+                    <button type="submit" class="button button-small" title="Exporte tous les tickets de cet appel en CSV, dont les colonnes d'identité saisies par l'admin dans la ligne (prénom, nom, nom d'auteur, adresse, CP, ville, pays) telles qu'enregistrées en base.">Exporter les tickets (CSV)</button>
                 </form>
-                <span class="description">La présélection s'enregistre avec le bouton ✔️ en bout de ligne (pas à chaque coche). Les colonnes d'identité ne s'affichent/s'exportent <strong>que si la case « sélection » est cochée</strong> (désanonymisation réservée au comité, RGPD) : Prénom, Nom, Nom d'auteur, Adresse, Code postal, Ville, Pays.</span>
+                <span class="description">Chaque ligne s'enregistre avec le bouton ✔️ en bout de ligne (aucun rechargement à chaque saisie). La case « Sélection » (colonne isolée) marque la présélection visible via [clp_preselection]. Le bloc « Identité » (prénom, nom, nom d'auteur, adresse, CP, ville, pays) est <strong>saisi par l'admin</strong> (infos reçues des auteurs a posteriori), enregistré en base avec le ✔️, affiché ici et exporté dans le CSV.</span>
             </p>
             <table class="widefat striped">
                 <thead>
-                    <tr><th>Ticket</th><th>Commande HelloAsso</th><th>E-mail</th><th>Sous-catégorie</th><th>Code humain</th><th>Présélection</th><th>Prénom</th><th>Nom</th><th>Nom d'auteur</th><th>Adresse</th><th>CP</th><th>Ville</th><th>Pays</th><th>Chemin Dropbox</th><th>Dépôt</th><th>Mise à jour</th><th>Actions</th></tr>
+                    <tr><th>Ticket</th><th>Commande HelloAsso</th><th>E-mail</th><th>Sous-catégorie</th><th>Code humain</th><th>Sélection</th><th>Identité (saisie admin)</th><th>Chemin Dropbox</th><th>Dépôt</th><th>Mise à jour</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                 <?php foreach ($tickets as $t) : ?>
+                    <?php $clp_row_id = 'clp-row-' . preg_replace('/[^A-Za-z0-9_-]/', '-', (string) $t['ticket']); ?>
                     <tr>
-                        <td><?php echo esc_html((string) $t['ticket']); ?></td>
-                        <td><?php echo esc_html((string) $t['order_id']); ?></td>
-                        <td><?php echo esc_html((string) $t['payer_email']); ?></td>
-                        <td><?php echo esc_html((string) $t['subcategory']); ?></td>
-                        <td><?php echo esc_html((string) ($t['human_code'] ?? '')); ?></td>
                         <td>
-                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                            <?php echo esc_html((string) $t['ticket']); ?>
+                            <form id="<?php echo esc_attr($clp_row_id); ?>" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                                 <input type="hidden" name="action" value="clp_admin_toggle_preselected">
                                 <input type="hidden" name="ticket" value="<?php echo esc_attr((string) $t['ticket']); ?>">
                                 <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
                                 <input type="hidden" name="paged" value="<?php echo esc_attr((string) $paged); ?>">
                                 <?php wp_nonce_field('clp_admin_toggle_preselected'); ?>
-                                <input type="checkbox" name="preselected" value="1" <?php checked(!empty($t['preselected'])); ?> title="Cocher = contribution présélectionnée (visible via [clp_preselection] ; identité dé-anonymisée dans l'export CSV)">
-                                <button type="submit" class="button button-small" title="Enregistrer la coche « sélection » de cette ligne">✔️</button>
                             </form>
                         </td>
-                        <?php
-                        $clp_sel = !empty($t['preselected']);
-                        $clp_ident = array('prenom' => '', 'nom' => '', 'auteur' => '', 'adresse' => '', 'cp' => '', 'ville' => '', 'pays' => '');
-                        if ($clp_sel && !empty($t['order_id'])) {
-                            $clp_ident = CLP_HelloAsso::order_payer((string) $t['order_id'], $theme);
-                        }
-                        ?>
-                        <td><?php echo esc_html($clp_sel ? $clp_ident['prenom'] : '—'); ?></td>
-                        <td><?php echo esc_html($clp_sel ? $clp_ident['nom'] : '—'); ?></td>
-                        <td><?php echo esc_html($clp_sel ? $clp_ident['auteur'] : '—'); ?></td>
-                        <td><?php echo esc_html($clp_sel ? $clp_ident['adresse'] : '—'); ?></td>
-                        <td><?php echo esc_html($clp_sel ? $clp_ident['cp'] : '—'); ?></td>
-                        <td><?php echo esc_html($clp_sel ? $clp_ident['ville'] : '—'); ?></td>
-                        <td><?php echo esc_html($clp_sel ? $clp_ident['pays'] : '—'); ?></td>
+                        <td><?php echo esc_html((string) $t['order_id']); ?></td>
+                        <td><?php echo esc_html((string) $t['payer_email']); ?></td>
+                        <td><?php echo esc_html((string) $t['subcategory']); ?></td>
+                        <td><?php echo esc_html((string) ($t['human_code'] ?? '')); ?></td>
+                        <td style="text-align:center; vertical-align:middle;">
+                            <input type="checkbox" form="<?php echo esc_attr($clp_row_id); ?>" name="preselected" value="1" <?php checked(!empty($t['preselected'])); ?> title="Sélection = contribution présélectionnée (visible via [clp_preselection])">
+                        </td>
+                        <td>
+                            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                                <?php foreach (array('prenom' => 'Prénom', 'nom' => 'Nom', 'auteur' => "Nom d'auteur", 'adresse' => 'Adresse', 'cp' => 'CP', 'ville' => 'Ville', 'pays' => 'Pays') as $fk => $fl) : ?>
+                                    <label style="font-size:0.78em; color:#555;"><?php echo esc_html($fl); ?><br>
+                                        <input type="text" form="<?php echo esc_attr($clp_row_id); ?>" name="ident_<?php echo esc_attr($fk); ?>" value="<?php echo esc_attr((string) ($t['ident_' . $fk] ?? '')); ?>" style="width:9em;" placeholder="<?php echo esc_attr($fl); ?>">
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </td>
                         <td><?php echo esc_html((string) $t['dropbox_path']); ?></td>
                         <td><?php echo esc_html((string) $t['deposited_at']); ?></td>
                         <td><?php echo esc_html((string) $t['updated_at']); ?></td>
                         <td>
-                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" onsubmit="return confirm('Supprimer ce ticket de la base (le fichier Dropbox n\'est PAS supprimé) ?');">
+                            <button type="submit" form="<?php echo esc_attr($clp_row_id); ?>" class="button button-small" title="Enregistrer cette ligne (case « sélection » + champs d'identité saisis)">✔️ Enregistrer</button>
+                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;" onsubmit="return confirm('Supprimer ce ticket de la base (le fichier Dropbox n\'est PAS supprimé) ?');">
                                 <input type="hidden" name="action" value="clp_admin_delete_ticket">
                                 <input type="hidden" name="ticket" value="<?php echo esc_attr((string) $t['ticket']); ?>">
                                 <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
@@ -318,9 +328,10 @@ class CLP_Admin
                     </tr>
                 <?php endforeach; ?>
                 <?php if ($tickets === array()) : ?>
-                    <tr><td colspan="17">Aucun ticket enregistré pour cet appel.</td></tr>
+                    <tr><td colspan="11">Aucun ticket enregistré pour cet appel.</td></tr>
                 <?php endif; ?>
                 </tbody>
+            </table>
             </table>
             <h2>Journal des opérations — appel « <?php echo esc_html($theme); ?> » (<?php echo esc_html((string) $total_logs); ?> entrées)</h2>
             <p>

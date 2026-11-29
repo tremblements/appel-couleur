@@ -140,6 +140,13 @@
     cursor: pointer;
 }
 
+.clp-check-toggle:disabled {
+    background: #e3e3e3;
+    border-color: #ccc;
+    color: #777;
+    cursor: not-allowed;
+}
+
 .clp-check {
     margin-top: 0.5rem;
     border: 1px dashed #ccc;

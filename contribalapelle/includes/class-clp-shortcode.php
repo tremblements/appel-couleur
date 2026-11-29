@@ -195,13 +195,15 @@ class CLP_Shortcode
             return '<p class="clp-error">' . esc_html($err) . '</p>';
         }
         CLP_Settings::set_current($theme);
+        $window = CLP_Window::status($theme);
+        $check_disabled = in_array($window['status'], array('before', 'unconfigured'), true);
         static $instance = 0;
         $instance++;
         $uid = 'clp-check-' . $instance;
         ob_start();
         ?>
         <div class="clp-check-wrap" id="<?php echo esc_attr($uid); ?>" data-clp-theme="<?php echo esc_attr($theme); ?>">
-            <button type="button" class="clp-check-toggle"><?php echo esc_html(self::label('label_check', $theme)); ?></button>
+            <button type="button" class="clp-check-toggle"<?php echo $check_disabled ? ' disabled title="Inactif avant l\'ouverture du dépôt"' : ''; ?>><?php echo esc_html(self::label('label_check', $theme)); ?></button>
             <div class="clp-check clp-hidden">
                 <label class="clp-label" for="<?php echo esc_attr($uid); ?>-email">Adresse e-mail utilisée pour l'achat du billet HelloAsso</label>
                 <input type="email" id="<?php echo esc_attr($uid); ?>-email" class="clp-input clp-check-email" required>
@@ -220,19 +222,27 @@ class CLP_Shortcode
             return '<p class="clp-error">' . esc_html($err) . '</p>';
         }
         CLP_Settings::set_current($theme);
+        $settings = CLP_Settings::get($theme);
+        $color = (string) ($settings['preselect_color'] ?? '');
+        $style = $color !== '' ? ' style="color:' . esc_attr($color) . ';"' : '';
         $rows = CLP_DB::preselected_list($theme);
+        if ($rows === array()) {
+            // Champ vide => on n'affiche rien du tout.
+            $empty_text = trim(CLP_Settings::text('preselect_empty'));
+            if ($empty_text === '') {
+                return '';
+            }
+            return '<p class="clp-preselect-empty"' . $style . '>'
+                . esc_html(CLP_Settings::apply_placeholders($empty_text, $theme)) . '</p>';
+        }
         ob_start();
         ?>
-        <div class="clp-preselect" data-clp-theme="<?php echo esc_attr($theme); ?>">
-            <?php if ($rows === array()) : ?>
-                <p>Aucune contribution présélectionnée pour le moment.</p>
-            <?php else : ?>
-                <ul class="clp-preselect-list">
-                    <?php foreach ($rows as $row) : ?>
-                        <li><strong><?php echo esc_html((string) ($row['human_code'] ?? '')); ?></strong> — <?php echo esc_html(CLP_Settings::cat_label((string) ($row['subcategory'] ?? ''))); ?></li>
-                    <?php endforeach; ?>
-                </ul>
-            <?php endif; ?>
+        <div class="clp-preselect" data-clp-theme="<?php echo esc_attr($theme); ?>"<?php echo $style; ?>>
+            <ul class="clp-preselect-list">
+                <?php foreach ($rows as $row) : ?>
+                    <li><strong><?php echo esc_html((string) ($row['human_code'] ?? '')); ?></strong> — <?php echo esc_html(CLP_Settings::cat_label((string) ($row['subcategory'] ?? ''))); ?></li>
+                <?php endforeach; ?>
+            </ul>
         </div>
         <?php
         return (string) ob_get_clean();

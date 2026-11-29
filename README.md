@@ -97,6 +97,9 @@ est rangé dans Dropbox après vérification du ticket.
 Un nouvel appel se configure en modifiant uniquement les paramètres (dates, nom de l'appel, libellés),
 sans toucher au code.
 
+> Évolutions demandées après le « Cahier des charges V4 » (chaque point marqué ⚙️) :
+> voir `docs/cahier-des-charges-V5-addendum.md` (addendum à append au CdC V4).
+
 ## Structure du dépôt
 
 ```

@@ -29,6 +29,15 @@ sa billetterie et ses textes. Supprimer un appel supprime aussi ses tickets et s
 | Clôture du dépôt | décision de l'équipe | Idem. Hors fenêtre (avant/après), le bouton « Je dépose » est affiché **inactif et grisé** et **aucun formulaire n'est affiché** ; tout dépôt est refusé côté serveur. |
 | Taille de la liste de codes humains | 5000 par défaut (10–50 000) | Mots français de 6 lettres échantillonnés dans `contribalapelle/assets/mots-francais.json` (remplaçable par le `words.json` complet de an-array-of-french-words, ~44 600 mots de 6 lettres), puis bouton « Régénérer la liste de codes ». Tirage de préférence sans doublon avec les codes déjà attribués. Nom des fichiers déposés : `date-numero_ticket-code_humain.ext`. Le code est tiré une fois par ticket. |
 
+### Liste des présélectionnées — `[clp_preselection theme="..."]`
+
+| Champ | Effet |
+| --- | --- |
+| Couleur du texte de la liste | Couleur appliquée au texte de la liste (sélecteur couleur ; **noir = hériter du thème du site**) |
+| Texte quand aucune présélection | Affiché à la place de la liste quand aucune contribution n'est présélectionnée, **avec la même couleur**. **Vide = rien n'est affiché.** Variables `{theme}`/`{appel}` possibles |
+
+> Le bouton « Vérification dépôt » (`[clp_verification_depot]`) est **inactif (grisé) avant l'ouverture** du dépôt, et la vérification est refusée côté serveur avant ouverture.
+
 ## 2. Libellés des sous-catégories
 
 Sept catégories : fiction 500, fiction 250, haïku, poème long, poème court, **photographie**, **illustration**

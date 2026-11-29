@@ -56,6 +56,12 @@ class CLP_Upload
             wp_send_json(array('success' => false, 'message' => 'Merci de saisir votre adresse e-mail.'), 400);
         }
 
+        $window = CLP_Window::status();
+        if (in_array($window['status'], array('before', 'unconfigured'), true)) {
+            CLP_DB::log('check', $email, 'refused', 'hors-periode', $window['status']);
+            wp_send_json(array('success' => false, 'message' => self::window_message($window)), 403);
+        }
+
         try {
             $throttle_key = 'clp_check_' . md5(CLP_Settings::current_theme() . '|' . strtolower($email));
             if (get_transient($throttle_key) !== false) {

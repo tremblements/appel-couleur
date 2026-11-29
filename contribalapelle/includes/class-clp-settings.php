@@ -456,6 +456,8 @@ class CLP_Settings
             'notice_rien' => "La période de dépôt n'est pas configurée pour le moment.",
             'msg_verify_ok' => 'Vous êtes bien inscrit à cet appel {appel}.',
             'msg_check_aucun' => 'Aucun dépôt trouvé pour cette adresse (billet non payé, ou aucun dépôt effectué avec cette adresse).',
+            'preselect_color' => '',
+            'preselect_empty' => '',
         );
     }
 
@@ -633,7 +635,7 @@ class CLP_Settings
             'helloasso_org_slug', 'helloasso_form_type', 'helloasso_form_slug',
             'helloasso_ticket_field',
             'label_depose', 'label_ferme', 'label_check', 'label_verify_btn', 'label_continuer', 'label_valider', 'label_envoyer',
-            'notice_ouvert', 'notice_avant', 'notice_clos', 'notice_rien', 'msg_verify_ok', 'msg_check_aucun',
+            'notice_ouvert', 'notice_avant', 'notice_clos', 'notice_rien', 'msg_verify_ok', 'msg_check_aucun', 'preselect_empty',
         );
         foreach ($text_keys as $key) {
             if (array_key_exists($key, $input)) {
@@ -667,6 +669,10 @@ class CLP_Settings
         }
         if (array_key_exists('test_ids', $input) && is_string($input['test_ids'])) {
             $clean['test_ids'] = sanitize_textarea_field($input['test_ids']);
+        }
+        if (array_key_exists('preselect_color', $input)) {
+            $c = strtolower(sanitize_text_field((string) $input['preselect_color']));
+            $clean['preselect_color'] = (preg_match('/^#[0-9a-f]{6}$/', $c) === 1 && $c !== '#000000') ? $c : '';
         }
         if (!in_array($clean['helloasso_ticket_field'], array('item_id', 'order_id', 'custom_field'), true)) {
             $clean['helloasso_ticket_field'] = 'item_id';
@@ -930,6 +936,24 @@ class CLP_Settings
                         </td>
                     </tr>
                     <?php endforeach; ?>
+                </table>
+
+                <h2>Liste des présélectionnées — [clp_preselection]</h2>
+                <table class="form-table">
+                    <tr>
+                        <th scope="row"><label for="clp-preselect-color">Couleur du texte de la liste</label></th>
+                        <td>
+                            <input type="color" id="clp-preselect-color" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][preselect_color]" value="<?php echo esc_attr($s['preselect_color'] !== '' ? $s['preselect_color'] : '#000000'); ?>">
+                            <p class="description">Couleur appliquée au texte de la liste <code>[clp_preselection]</code> (et au texte affiché quand la liste est vide). <strong>Noir (#000000) = hériter de la couleur du thème du site.</strong></p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><label for="clp-preselect-empty">Texte quand aucune présélection</label></th>
+                        <td>
+                            <input type="text" class="regular-text" id="clp-preselect-empty" name="<?php echo esc_attr($o); ?>[<?php echo esc_attr($theme); ?>][preselect_empty]" value="<?php echo esc_attr($s['preselect_empty']); ?>">
+                            <p class="description">Affiché à la place de la liste quand aucune contribution n'est encore présélectionnée, <strong>avec la même couleur que la liste</strong>. <strong>Laisser vide pour ne rien afficher.</strong> Variables <code>{theme}</code>/<code>{appel}</code> possibles.</p>
+                        </td>
+                    </tr>
                 </table>
 
                 <h2>Libellés des sous-catégories</h2>

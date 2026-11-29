@@ -13,6 +13,49 @@ class CLP_Admin
         add_action('admin_post_clp_admin_delete_ticket', array(__CLASS__, 'delete_ticket'));
         add_action('admin_post_clp_admin_purge', array(__CLASS__, 'purge'));
         add_action('admin_post_clp_admin_toggle_preselected', array(__CLASS__, 'toggle_preselected'));
+        add_action('admin_post_clp_admin_export_logs', array(__CLASS__, 'export_logs'));
+    }
+
+    /**
+     * Export CSV du journal des opérations de l'appel sélectionné (toutes les entrées).
+     */
+    public static function export_logs(): void
+    {
+        check_admin_referer('clp_admin_export_logs');
+        if (!current_user_can('manage_options')) {
+            wp_die('Accès refusé.');
+        }
+        $theme = isset($_POST['theme']) ? CLP_Settings::sanitize_code(sanitize_text_field(wp_unslash($_POST['theme']))) : '';
+        if ($theme === '' || !CLP_Settings::theme_exists($theme)) {
+            wp_safe_redirect(admin_url('admin.php?page=contribalapelle-suivi'));
+            exit;
+        }
+        $rows = CLP_DB::all_logs($theme);
+        CLP_DB::log('admin', '', 'success', 'export-journal', count($rows) . ' ligne(s) exportées en CSV', $theme);
+
+        $filename = 'journal-' . $theme . '-' . CLP_Window::now()->format('Ymd-His') . '.csv';
+        nocache_headers();
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        $out = fopen('php://output', 'w');
+        if ($out === false) {
+            wp_die('Export impossible.');
+        }
+        fwrite($out, "\xEF\xBB\xBF"); // BOM UTF-8 pour Excel
+        fputcsv($out, array('Date (Paris)', 'Action', 'Ticket', 'Statut', 'Motif', 'Détail', 'Thème'), ';', '"', '\\');
+        foreach ($rows as $row) {
+            fputcsv($out, array(
+                (string) $row['created_at'],
+                (string) $row['action'],
+                (string) $row['ticket'],
+                (string) $row['status'],
+                (string) $row['reason'],
+                (string) $row['detail'],
+                (string) $row['theme'],
+            ), ';', '"', '\\');
+        }
+        fclose($out);
+        exit;
     }
 
     private static function suivi_url(string $theme = '', int $paged = 1): string
@@ -196,6 +239,15 @@ class CLP_Admin
                 </tbody>
             </table>
             <h2>Journal des opérations — appel « <?php echo esc_html($theme); ?> » (<?php echo esc_html((string) $total_logs); ?> entrées)</h2>
+            <p>
+                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;">
+                    <input type="hidden" name="action" value="clp_admin_export_logs">
+                    <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
+                    <?php wp_nonce_field('clp_admin_export_logs'); ?>
+                    <button type="submit" class="button button-small" title="Exporte TOUTES les entrées du journal de cet appel en CSV (ordre chronologique, UTF-8, point-virgule — lisible dans Excel)">Exporter le journal (CSV)</button>
+                </form>
+                <span class="description">CSV de l'appel « <?php echo esc_html($theme); ?> » uniquement, toutes les entrées (pas seulement la page affichée), ordre chronologique.</span>
+            </p>
             <?php if ($total_pages > 1) : ?>
                 <div class="tablenav">
                     <div class="tablenav-pages">

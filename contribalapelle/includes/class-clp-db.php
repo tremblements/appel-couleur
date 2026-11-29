@@ -287,6 +287,22 @@ class CLP_DB
         return is_array($rows) ? $rows : array();
     }
 
+    /**
+     * Toutes les entrées du journal d'un appel, ordre chronologique (export CSV).
+     */
+    public static function all_logs(string $theme = ''): array
+    {
+        global $wpdb;
+        $rows = $wpdb->get_results(
+            $wpdb->prepare(
+                'SELECT * FROM ' . self::logs_table() . ' WHERE theme = %s ORDER BY id ASC',
+                self::theme($theme)
+            ),
+            ARRAY_A
+        );
+        return is_array($rows) ? $rows : array();
+    }
+
     public static function count_logs(string $theme = ''): int
     {
         global $wpdb;

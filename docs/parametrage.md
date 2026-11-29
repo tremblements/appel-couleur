@@ -151,7 +151,7 @@ un token « No expiration ».
 
 ## 7. Suivi
 
-Menu admin **Contribalapelle** (`admin.php?page=contribalapelle-suivi`) : journal des opérations
+Menu admin **Contribalapelle** (`admin.php?page=contribalapelle-suivi`) : journal des opérations Bouton **« Exporter le journal (CSV) »** : exporte toutes les entrées du journal de l'appel sélectionné (ordre chronologique, UTF-8 avec BOM, séparateur `;` — s'ouvre directement dans Excel), fichier `journal-<theme>-<date>.csv`.
 (vérifications et dépôts, réussis ou refusés avec motif) et table des tickets (correspondance commande
 HelloAsso, sous-catégorie, code humain, chemin Dropbox, horodatages), avec **suppression individuelle**
 d'un ticket (utile pour les tests) et bouton **« Purger toutes les données (RGPD) »** à utiliser après la

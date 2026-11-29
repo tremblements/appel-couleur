@@ -14,7 +14,7 @@ Chaque appel est créé dans **Réglages → Contribalapelle** (liste des appels
 - la variable `{theme}` dans tous les textes affichés et e-mails : elle affiche le **nom affiché de l'appel**
   (alias `{appel}` ; `{date}` dans les messages de fenêtre) ;
 - le journal des opérations propre à chaque appel (menu **Contribalapelle**, sélecteur d'appel en haut,
-  journal paginé 50 entrées par page).
+  journal paginé 10 entrées par page).
 
 Un nouvel appel reprend les identifiants Dropbox/API HelloAsso du premier appel : régler ensuite sa fenêtre,
 sa billetterie et ses textes. Supprimer un appel supprime aussi ses tickets et son journal (RGPD).

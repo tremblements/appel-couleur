@@ -5,7 +5,7 @@ if (!defined('ABSPATH')) {
 
 class CLP_Admin
 {
-    const PER_PAGE = 50;
+    const PER_PAGE = 10;
 
     public static function init(): void
     {
@@ -152,6 +152,49 @@ class CLP_Admin
                 </form>
             </p>
 
+            <h2>Tickets et contributions déposées — appel « <?php echo esc_html($theme); ?> »</h2>
+            <table class="widefat striped">
+                <thead>
+                    <tr><th>Ticket</th><th>Commande HelloAsso</th><th>E-mail</th><th>Sous-catégorie</th><th>Code humain</th><th>Présélection</th><th>Chemin Dropbox</th><th>Dépôt</th><th>Mise à jour</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                <?php foreach ($tickets as $t) : ?>
+                    <tr>
+                        <td><?php echo esc_html((string) $t['ticket']); ?></td>
+                        <td><?php echo esc_html((string) $t['order_id']); ?></td>
+                        <td><?php echo esc_html((string) $t['payer_email']); ?></td>
+                        <td><?php echo esc_html((string) $t['subcategory']); ?></td>
+                        <td><?php echo esc_html((string) ($t['human_code'] ?? '')); ?></td>
+                        <td>
+                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                                <input type="hidden" name="action" value="clp_admin_toggle_preselected">
+                                <input type="hidden" name="ticket" value="<?php echo esc_attr((string) $t['ticket']); ?>">
+                                <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
+                                <input type="hidden" name="paged" value="<?php echo esc_attr((string) $paged); ?>">
+                                <?php wp_nonce_field('clp_admin_toggle_preselected'); ?>
+                                <input type="checkbox" name="preselected" value="1" <?php checked(!empty($t['preselected'])); ?> onchange="this.form.submit()" title="Cocher = contribution présélectionnée (visible via [clp_preselection])">
+                            </form>
+                        </td>
+                        <td><?php echo esc_html((string) $t['dropbox_path']); ?></td>
+                        <td><?php echo esc_html((string) $t['deposited_at']); ?></td>
+                        <td><?php echo esc_html((string) $t['updated_at']); ?></td>
+                        <td>
+                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" onsubmit="return confirm('Supprimer ce ticket de la base (le fichier Dropbox n\'est PAS supprimé) ?');">
+                                <input type="hidden" name="action" value="clp_admin_delete_ticket">
+                                <input type="hidden" name="ticket" value="<?php echo esc_attr((string) $t['ticket']); ?>">
+                                <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
+                                <input type="hidden" name="paged" value="<?php echo esc_attr((string) $paged); ?>">
+                                <?php wp_nonce_field('clp_admin_delete_ticket'); ?>
+                                <button type="submit" class="button button-small">Supprimer</button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                <?php if ($tickets === array()) : ?>
+                    <tr><td colspan="10">Aucun ticket enregistré pour cet appel.</td></tr>
+                <?php endif; ?>
+                </tbody>
+            </table>
             <h2>Journal des opérations — appel « <?php echo esc_html($theme); ?> » (<?php echo esc_html((string) $total_logs); ?> entrées)</h2>
             <?php if ($total_pages > 1) : ?>
                 <div class="tablenav">
@@ -207,49 +250,6 @@ class CLP_Admin
                 </div>
             <?php endif; ?>
 
-            <h2>Tickets et contributions déposées — appel « <?php echo esc_html($theme); ?> »</h2>
-            <table class="widefat striped">
-                <thead>
-                    <tr><th>Ticket</th><th>Commande HelloAsso</th><th>E-mail</th><th>Sous-catégorie</th><th>Code humain</th><th>Présélection</th><th>Chemin Dropbox</th><th>Dépôt</th><th>Mise à jour</th><th>Actions</th></tr>
-                </thead>
-                <tbody>
-                <?php foreach ($tickets as $t) : ?>
-                    <tr>
-                        <td><?php echo esc_html((string) $t['ticket']); ?></td>
-                        <td><?php echo esc_html((string) $t['order_id']); ?></td>
-                        <td><?php echo esc_html((string) $t['payer_email']); ?></td>
-                        <td><?php echo esc_html((string) $t['subcategory']); ?></td>
-                        <td><?php echo esc_html((string) ($t['human_code'] ?? '')); ?></td>
-                        <td>
-                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-                                <input type="hidden" name="action" value="clp_admin_toggle_preselected">
-                                <input type="hidden" name="ticket" value="<?php echo esc_attr((string) $t['ticket']); ?>">
-                                <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
-                                <input type="hidden" name="paged" value="<?php echo esc_attr((string) $paged); ?>">
-                                <?php wp_nonce_field('clp_admin_toggle_preselected'); ?>
-                                <input type="checkbox" name="preselected" value="1" <?php checked(!empty($t['preselected'])); ?> onchange="this.form.submit()" title="Cocher = contribution présélectionnée (visible via [clp_preselection])">
-                            </form>
-                        </td>
-                        <td><?php echo esc_html((string) $t['dropbox_path']); ?></td>
-                        <td><?php echo esc_html((string) $t['deposited_at']); ?></td>
-                        <td><?php echo esc_html((string) $t['updated_at']); ?></td>
-                        <td>
-                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" onsubmit="return confirm('Supprimer ce ticket de la base (le fichier Dropbox n\'est PAS supprimé) ?');">
-                                <input type="hidden" name="action" value="clp_admin_delete_ticket">
-                                <input type="hidden" name="ticket" value="<?php echo esc_attr((string) $t['ticket']); ?>">
-                                <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
-                                <input type="hidden" name="paged" value="<?php echo esc_attr((string) $paged); ?>">
-                                <?php wp_nonce_field('clp_admin_delete_ticket'); ?>
-                                <button type="submit" class="button button-small">Supprimer</button>
-                            </form>
-                        </td>
-                    </tr>
-                <?php endforeach; ?>
-                <?php if ($tickets === array()) : ?>
-                    <tr><td colspan="10">Aucun ticket enregistré pour cet appel.</td></tr>
-                <?php endif; ?>
-                </tbody>
-            </table>
         </div>
         <?php
     }

@@ -42,7 +42,7 @@
 }
 
 .clp-hidden {
-    display: none;
+    display: none !important; /* prioritaire sur toute classe d'affichage (ex. .clp-confirm) */
 }
 
 .clp-step {

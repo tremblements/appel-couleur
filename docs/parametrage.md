@@ -152,6 +152,15 @@ un token « No expiration ».
 ## 7. Suivi
 
 Menu admin **Contribalapelle** (`admin.php?page=contribalapelle-suivi`) : journal des opérations Bouton **« Exporter le journal (CSV) »** : exporte toutes les entrées du journal de l'appel sélectionné (ordre chronologique, UTF-8 avec BOM, séparateur `;` — s'ouvre directement dans Excel), fichier `journal-<theme>-<date>.csv`.
+- Bouton **« Exporter les tickets (CSV) »** (section « Tickets et contributions déposées ») : exporte tous les
+  tickets de l'appel (`tickets-<theme>-<date>.csv`) avec : Sélection, Ticket, Commande, E-mail, **Prénom, Nom,
+  Nom d'auteur, Adresse, Code postal, Ville, Pays**, Sous-catégorie, Code humain, Chemin Dropbox, dates.
+  **RGPD** : les colonnes d'identité ne sont renseignées (à l'écran comme dans le CSV) **que si la case
+  « sélection » de la ligne est cochée** — la désanonymisation est réservée aux contributions présélectionnées.
+  Le « nom d'auteur » est lu dans les champs personnalisés de la billetterie HelloAsso (étiquette contenant
+  « auteur », « pseudo » ou « plume »).
+- La case « sélection » ne s'enregistre plus à chaque clic (plus de rechargement de page) : on coche, puis on
+  clique sur le bouton **✔️** en bout de ligne pour enregistrer.
 (vérifications et dépôts, réussis ou refusés avec motif) et table des tickets (correspondance commande
 HelloAsso, sous-catégorie, code humain, chemin Dropbox, horodatages), avec **suppression individuelle**
 d'un ticket (utile pour les tests) et bouton **« Purger toutes les données (RGPD) »** à utiliser après la

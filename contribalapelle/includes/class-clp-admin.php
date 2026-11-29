@@ -14,6 +14,66 @@ class CLP_Admin
         add_action('admin_post_clp_admin_purge', array(__CLASS__, 'purge'));
         add_action('admin_post_clp_admin_toggle_preselected', array(__CLASS__, 'toggle_preselected'));
         add_action('admin_post_clp_admin_export_logs', array(__CLASS__, 'export_logs'));
+        add_action('admin_post_clp_admin_export_tickets', array(__CLASS__, 'export_tickets'));
+    }
+
+    /**
+     * Export CSV des tickets d'un appel. Les colonnes d'identité (prénom, nom,
+     * nom d'auteur, adresse, CP, ville, pays) ne sont renseignées QUE pour les
+     * lignes dont la case « sélection » est cochée (désanonymisation RGPD).
+     */
+    public static function export_tickets(): void
+    {
+        check_admin_referer('clp_admin_export_tickets');
+        if (!current_user_can('manage_options')) {
+            wp_die('Accès refusé.');
+        }
+        $theme = isset($_POST['theme']) ? CLP_Settings::sanitize_code(sanitize_text_field(wp_unslash($_POST['theme']))) : '';
+        if ($theme === '' || !CLP_Settings::theme_exists($theme)) {
+            wp_safe_redirect(admin_url('admin.php?page=contribalapelle-suivi'));
+            exit;
+        }
+        CLP_Settings::set_current($theme);
+        $rows = CLP_DB::all_tickets($theme);
+        CLP_DB::log('admin', '', 'success', 'export-tickets', count($rows) . ' ticket(s) exportés en CSV', $theme);
+
+        $filename = 'tickets-' . $theme . '-' . CLP_Window::now()->format('Ymd-His') . '.csv';
+        nocache_headers();
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        $out = fopen('php://output', 'w');
+        if ($out === false) {
+            wp_die('Export impossible.');
+        }
+        fwrite($out, "\xEF\xBB\xBF"); // BOM UTF-8 pour Excel
+        fputcsv($out, array('Sélection', 'Ticket', 'Commande HelloAsso', 'E-mail', 'Prénom', 'Nom', "Nom d'auteur", 'Adresse', 'Code postal', 'Ville', 'Pays', 'Sous-catégorie', 'Code humain', 'Chemin Dropbox', 'Déposé le', 'Mis à jour le'), ';', '"', '\\');
+        foreach ($rows as $t) {
+            $sel = !empty($t['preselected']) ? '1' : '0';
+            $ident = array('prenom' => '', 'nom' => '', 'auteur' => '', 'adresse' => '', 'cp' => '', 'ville' => '', 'pays' => '');
+            if ($sel === '1' && !empty($t['order_id'])) {
+                $ident = CLP_HelloAsso::order_payer((string) $t['order_id'], $theme);
+            }
+            fputcsv($out, array(
+                $sel,
+                (string) $t['ticket'],
+                (string) $t['order_id'],
+                (string) $t['payer_email'],
+                $ident['prenom'],
+                $ident['nom'],
+                $ident['auteur'],
+                $ident['adresse'],
+                $ident['cp'],
+                $ident['ville'],
+                $ident['pays'],
+                (string) $t['subcategory'],
+                (string) ($t['human_code'] ?? ''),
+                (string) $t['dropbox_path'],
+                (string) $t['deposited_at'],
+                (string) $t['updated_at'],
+            ), ';', '"', '\\');
+        }
+        fclose($out);
+        exit;
     }
 
     /**
@@ -196,9 +256,18 @@ class CLP_Admin
             </p>
 
             <h2>Tickets et contributions déposées — appel « <?php echo esc_html($theme); ?> »</h2>
+            <p>
+                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;">
+                    <input type="hidden" name="action" value="clp_admin_export_tickets">
+                    <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
+                    <?php wp_nonce_field('clp_admin_export_tickets'); ?>
+                    <button type="submit" class="button button-small" title="Exporte tous les tickets de cet appel en CSV. Les colonnes d'identité (prénom, nom, nom d'auteur, adresse, CP, ville, pays) ne sont renseignées que pour les lignes dont la case « sélection » est cochée.">Exporter les tickets (CSV)</button>
+                </form>
+                <span class="description">La présélection s'enregistre avec le bouton ✔️ en bout de ligne (pas à chaque coche). Les colonnes d'identité ne s'affichent/s'exportent <strong>que si la case « sélection » est cochée</strong> (désanonymisation réservée au comité, RGPD) : Prénom, Nom, Nom d'auteur, Adresse, Code postal, Ville, Pays.</span>
+            </p>
             <table class="widefat striped">
                 <thead>
-                    <tr><th>Ticket</th><th>Commande HelloAsso</th><th>E-mail</th><th>Sous-catégorie</th><th>Code humain</th><th>Présélection</th><th>Chemin Dropbox</th><th>Dépôt</th><th>Mise à jour</th><th>Actions</th></tr>
+                    <tr><th>Ticket</th><th>Commande HelloAsso</th><th>E-mail</th><th>Sous-catégorie</th><th>Code humain</th><th>Présélection</th><th>Prénom</th><th>Nom</th><th>Nom d'auteur</th><th>Adresse</th><th>CP</th><th>Ville</th><th>Pays</th><th>Chemin Dropbox</th><th>Dépôt</th><th>Mise à jour</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                 <?php foreach ($tickets as $t) : ?>
@@ -215,9 +284,24 @@ class CLP_Admin
                                 <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
                                 <input type="hidden" name="paged" value="<?php echo esc_attr((string) $paged); ?>">
                                 <?php wp_nonce_field('clp_admin_toggle_preselected'); ?>
-                                <input type="checkbox" name="preselected" value="1" <?php checked(!empty($t['preselected'])); ?> onchange="this.form.submit()" title="Cocher = contribution présélectionnée (visible via [clp_preselection])">
+                                <input type="checkbox" name="preselected" value="1" <?php checked(!empty($t['preselected'])); ?> title="Cocher = contribution présélectionnée (visible via [clp_preselection] ; identité dé-anonymisée dans l'export CSV)">
+                                <button type="submit" class="button button-small" title="Enregistrer la coche « sélection » de cette ligne">✔️</button>
                             </form>
                         </td>
+                        <?php
+                        $clp_sel = !empty($t['preselected']);
+                        $clp_ident = array('prenom' => '', 'nom' => '', 'auteur' => '', 'adresse' => '', 'cp' => '', 'ville' => '', 'pays' => '');
+                        if ($clp_sel && !empty($t['order_id'])) {
+                            $clp_ident = CLP_HelloAsso::order_payer((string) $t['order_id'], $theme);
+                        }
+                        ?>
+                        <td><?php echo esc_html($clp_sel ? $clp_ident['prenom'] : '—'); ?></td>
+                        <td><?php echo esc_html($clp_sel ? $clp_ident['nom'] : '—'); ?></td>
+                        <td><?php echo esc_html($clp_sel ? $clp_ident['auteur'] : '—'); ?></td>
+                        <td><?php echo esc_html($clp_sel ? $clp_ident['adresse'] : '—'); ?></td>
+                        <td><?php echo esc_html($clp_sel ? $clp_ident['cp'] : '—'); ?></td>
+                        <td><?php echo esc_html($clp_sel ? $clp_ident['ville'] : '—'); ?></td>
+                        <td><?php echo esc_html($clp_sel ? $clp_ident['pays'] : '—'); ?></td>
                         <td><?php echo esc_html((string) $t['dropbox_path']); ?></td>
                         <td><?php echo esc_html((string) $t['deposited_at']); ?></td>
                         <td><?php echo esc_html((string) $t['updated_at']); ?></td>
@@ -234,7 +318,7 @@ class CLP_Admin
                     </tr>
                 <?php endforeach; ?>
                 <?php if ($tickets === array()) : ?>
-                    <tr><td colspan="10">Aucun ticket enregistré pour cet appel.</td></tr>
+                    <tr><td colspan="17">Aucun ticket enregistré pour cet appel.</td></tr>
                 <?php endif; ?>
                 </tbody>
             </table>

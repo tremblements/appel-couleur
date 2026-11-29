@@ -329,6 +329,22 @@ class CLP_DB
     }
 
     /**
+     * Tous les tickets d'un appel (export CSV).
+     */
+    public static function all_tickets(string $theme = ''): array
+    {
+        global $wpdb;
+        $rows = $wpdb->get_results(
+            $wpdb->prepare(
+                'SELECT * FROM ' . self::tickets_table() . ' WHERE theme = %s ORDER BY updated_at DESC',
+                self::theme($theme)
+            ),
+            ARRAY_A
+        );
+        return is_array($rows) ? $rows : array();
+    }
+
+    /**
      * Suppression RGPD des données d'un seul appel (tickets + journal).
      */
     public static function purge_theme(string $theme): void

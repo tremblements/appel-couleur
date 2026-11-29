@@ -88,7 +88,7 @@ class CLP_Upload
                 CLP_DB::log('check', $email, 'refused', 'aucun-depot', 'vérification de dépôt');
                 wp_send_json(array(
                     'success' => false,
-                    'message' => "Aucun dépôt trouvé pour cette adresse (billet non payé, ou aucun dépôt effectué avec cette adresse).",
+                    'message' => CLP_Settings::apply_placeholders(CLP_Settings::text('msg_check_aucun')),
                 ), 404);
             }
 
@@ -384,11 +384,6 @@ class CLP_Upload
             }
             if ($email === '' && $resolved['email'] !== '') {
                 $email = $resolved['email'];
-            }
-            $raw_email = isset($_POST['email']) ? wp_unslash($_POST['email']) : '';
-            $email_fallback = is_string($raw_email) ? sanitize_email($raw_email) : '';
-            if ($email === '' && $email_fallback !== '') {
-                $email = $email_fallback;
             }
 
             require_once ABSPATH . 'wp-admin/includes/file.php';

@@ -82,7 +82,6 @@
 
         var toggle = q('#clp-toggle');
         var ticketInput = q('#clp-ticket');
-        var emailInput = q('#clp-email');
         var verifyBtn = q('#clp-verify-btn');
         var verifyMsg = q('#clp-verify-message');
         var stepCat = q('#clp-step-cat');
@@ -176,7 +175,6 @@
             fd.append('nonce', CLP_DATA.nonce_deposit);
             fd.append('theme', cfg.theme);
             fd.append('ticket', ticketInput.value);
-            fd.append('email', emailInput.value);
             fd.append('subcategory', subSelect.value);
             fd.append('confirm_replace', alreadyDeposited && confirmBox && confirmBox.checked ? '1' : '0');
             fd.append('file', fileInput.files[0]);

@@ -26,7 +26,7 @@ sa billetterie et ses textes. Supprimer un appel supprime aussi ses tickets et s
 | Nom de l'appel | — | Sert à nommer le dossier Dropbox : `Depots-<nom>/` avec **un sous-dossier par catégorie** (`fiction_500`, `fiction_250`, `haiku`, `poeme_long`, `poeme_court`, `photographie`, `illustration`). Ex. `purple`. |
 | Nom de l'appel affiché | défaut = nom de l'appel | Utilisé dans les e-mails et messages (ex. « Purple — Pourtant couleur n°13 »). |
 | Ouverture du dépôt | décision de l'équipe | Format `JJ/MM/AAAA HH:MM`, fuseau **Europe/Paris**. |
-| Clôture du dépôt | décision de l'équipe | Idem. Hors fenêtre, le formulaire est en lecture seule et tout dépôt est refusé. |
+| Clôture du dépôt | décision de l'équipe | Idem. Hors fenêtre (avant/après), le bouton « Je dépose » est affiché **inactif et grisé** et **aucun formulaire n'est affiché** ; tout dépôt est refusé côté serveur. |
 | Taille de la liste de codes humains | 5000 par défaut (10–50 000) | Mots français de 6 lettres échantillonnés dans `contribalapelle/assets/mots-francais.json` (remplaçable par le `words.json` complet de an-array-of-french-words, ~44 600 mots de 6 lettres), puis bouton « Régénérer la liste de codes ». Tirage de préférence sans doublon avec les codes déjà attribués. Nom des fichiers déposés : `date-numero_ticket-code_humain.ext`. Le code est tiré une fois par ticket. |
 
 ## 2. Libellés des sous-catégories
@@ -50,6 +50,7 @@ et `{date}` fonctionnent dans **tous** ces textes, **y compris les intitulés de
 | Boutons du formulaire | `Vérifier mon inscription`, `Continuer`, `Valider le dépôt`, `Envoyer la vérification` | Étapes du dépôt et de la vérification |
 | Messages de fenêtre | `Dépôt ouvert jusqu'au {date}.` / `Le dépôt n'est pas encore ouvert. Ouverture le {date} (heure de Paris).` / `La période de dépôt est close depuis le {date} (heure de Paris).` / `La période de dépôt n'est pas configurée pour le moment.` | `{date}` = date formatée (ex. 12/12/2026 à 23:59) |
 | Message après vérification réussie | `Vous êtes bien inscrit à cet appel {appel}.` | `{theme}` (alias `{appel}`) = « Nom de l'appel affiché » |
+| Message « Vérification dépôt » sans dépôt trouvé | `Aucun dépôt trouvé pour cette adresse (billet non payé, ou aucun dépôt effectué avec cette adresse).` | champ e-mail du microcode `[clp_verification_depot]` |
 
 ## 3. HelloAsso (vérification des tickets)
 

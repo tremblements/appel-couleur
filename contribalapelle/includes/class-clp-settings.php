@@ -455,6 +455,7 @@ class CLP_Settings
             'notice_clos' => "La période de dépôt est close depuis le {date} (heure de Paris).",
             'notice_rien' => "La période de dépôt n'est pas configurée pour le moment.",
             'msg_verify_ok' => 'Vous êtes bien inscrit à cet appel {appel}.',
+            'msg_check_aucun' => 'Aucun dépôt trouvé pour cette adresse (billet non payé, ou aucun dépôt effectué avec cette adresse).',
         );
     }
 
@@ -632,7 +633,7 @@ class CLP_Settings
             'helloasso_org_slug', 'helloasso_form_type', 'helloasso_form_slug',
             'helloasso_ticket_field',
             'label_depose', 'label_ferme', 'label_check', 'label_verify_btn', 'label_continuer', 'label_valider', 'label_envoyer',
-            'notice_ouvert', 'notice_avant', 'notice_clos', 'notice_rien', 'msg_verify_ok',
+            'notice_ouvert', 'notice_avant', 'notice_clos', 'notice_rien', 'msg_verify_ok', 'msg_check_aucun',
         );
         foreach ($text_keys as $key) {
             if (array_key_exists($key, $input)) {
@@ -958,6 +959,7 @@ class CLP_Settings
                         'notice_clos' => 'Message après la clôture — {date} = date de clôture',
                         'notice_rien' => "Message si aucune fenêtre de dépôt n'est configurée",
                         'msg_verify_ok' => "Message après vérification réussie — {theme} ou {appel} = nom de l'appel affiché",
+                        'msg_check_aucun' => "Message « Vérification dépôt » quand aucun dépôt n'est trouvé pour l'e-mail saisi",
                     );
                     foreach ($clp_text_fields as $key => $label) : ?>
                     <tr>

@@ -161,13 +161,24 @@ class CLP_Admin
         $value = !empty($_POST['preselected']) ? 1 : 0;
         if ($ticket !== '' && $theme !== '') {
             CLP_DB::set_preselected($ticket, $value, $theme);
-            $ident = array();
-            foreach (array('prenom', 'nom', 'auteur', 'adresse', 'cp', 'ville', 'pays') as $fk) {
-                $raw = isset($_POST['ident_' . $fk]) ? wp_unslash($_POST['ident_' . $fk]) : '';
-                $ident[$fk] = is_string($raw) ? sanitize_text_field($raw) : '';
+            $log_detail = $value ? 'ajoutée' : 'retirée';
+            $has_ident = false;
+            foreach ($_POST as $k => $v) {
+                if (strpos((string) $k, 'ident_') === 0) {
+                    $has_ident = true;
+                    break;
+                }
             }
-            CLP_DB::save_identity($theme, $ticket, $ident);
-            CLP_DB::log('admin', $ticket, 'success', 'preselection', ($value ? 'ajoutée' : 'retirée') . ' + identité enregistrée', $theme);
+            if ($has_ident) {
+                $ident = array();
+                foreach (array('prenom', 'nom', 'auteur', 'adresse', 'cp', 'ville', 'pays') as $fk) {
+                    $raw = isset($_POST['ident_' . $fk]) ? wp_unslash($_POST['ident_' . $fk]) : '';
+                    $ident[$fk] = is_string($raw) ? sanitize_text_field($raw) : '';
+                }
+                CLP_DB::save_identity($theme, $ticket, $ident);
+                $log_detail .= ' + identité enregistrée';
+            }
+            CLP_DB::log('admin', $ticket, 'success', 'preselection', $log_detail, $theme);
         }
         wp_safe_redirect(self::suivi_url($theme, $paged));
         exit;
@@ -275,7 +286,7 @@ class CLP_Admin
                     <?php wp_nonce_field('clp_admin_export_tickets'); ?>
                     <button type="submit" class="button button-small" title="Exporte tous les tickets de cet appel en CSV, dont les colonnes d'identité saisies par l'admin dans la ligne (prénom, nom, nom d'auteur, adresse, CP, ville, pays) telles qu'enregistrées en base.">Exporter les tickets (CSV)</button>
                 </form>
-                <span class="description">Chaque ligne s'enregistre avec le bouton ✔️ en bout de ligne (aucun rechargement à chaque saisie). La case « Sélection » (colonne isolée) marque la présélection visible via [clp_preselection]. Le bloc « Identité » (prénom, nom, nom d'auteur, adresse, CP, ville, pays) est <strong>saisi par l'admin</strong> (infos reçues des auteurs a posteriori), enregistré en base avec le ✔️, affiché ici et exporté dans le CSV.</span>
+                <span class="description">La case « Sélection » (colonne isolée) s'enregistre avec le ✔️ en bout de ligne et marque la présélection visible via [clp_preselection]. L'<strong>identité</strong> (prénom, nom, nom d'auteur, adresse, CP, ville, pays — infos reçues des auteurs a posteriori) se saisit dans une <strong>fenêtre</strong> ouverte par le ✏️ de la ligne, puis enregistrée en base avec ✔️ ; elle est affichée ici (résumé) et exportée dans le CSV.</span>
             </p>
             <table class="widefat striped">
                 <thead>
@@ -303,19 +314,27 @@ class CLP_Admin
                             <input type="checkbox" form="<?php echo esc_attr($clp_row_id); ?>" name="preselected" value="1" <?php checked(!empty($t['preselected'])); ?> title="Sélection = contribution présélectionnée (visible via [clp_preselection])">
                         </td>
                         <td>
-                            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-                                <?php foreach (array('prenom' => 'Prénom', 'nom' => 'Nom', 'auteur' => "Nom d'auteur", 'adresse' => 'Adresse', 'cp' => 'CP', 'ville' => 'Ville', 'pays' => 'Pays') as $fk => $fl) : ?>
-                                    <label style="font-size:0.78em; color:#555;"><?php echo esc_html($fl); ?><br>
-                                        <input type="text" form="<?php echo esc_attr($clp_row_id); ?>" name="ident_<?php echo esc_attr($fk); ?>" value="<?php echo esc_attr((string) ($t['ident_' . $fk] ?? '')); ?>" style="width:9em;" placeholder="<?php echo esc_attr($fl); ?>">
-                                    </label>
-                                <?php endforeach; ?>
-                            </div>
+                            <?php
+                            $clp_name = trim(((string) ($t['ident_prenom'] ?? '')) . ' ' . ((string) ($t['ident_nom'] ?? '')));
+                            $clp_summary = $clp_name !== '' ? $clp_name : (string) ($t['ident_ville'] ?? '');
+                            ?>
+                            <span class="clp-ident-summary"><?php echo esc_html($clp_summary !== '' ? $clp_summary : '—'); ?></span>
+                            <button type="button" class="button button-small clp-edit-ident" title="Saisir l'identité de cette contribution (fenêtre)"
+                                data-ticket="<?php echo esc_attr((string) $t['ticket']); ?>"
+                                data-sel="<?php echo !empty($t['preselected']) ? '1' : '0'; ?>"
+                                data-prenom="<?php echo esc_attr((string) ($t['ident_prenom'] ?? '')); ?>"
+                                data-nom="<?php echo esc_attr((string) ($t['ident_nom'] ?? '')); ?>"
+                                data-auteur="<?php echo esc_attr((string) ($t['ident_auteur'] ?? '')); ?>"
+                                data-adresse="<?php echo esc_attr((string) ($t['ident_adresse'] ?? '')); ?>"
+                                data-cp="<?php echo esc_attr((string) ($t['ident_cp'] ?? '')); ?>"
+                                data-ville="<?php echo esc_attr((string) ($t['ident_ville'] ?? '')); ?>"
+                                data-pays="<?php echo esc_attr((string) ($t['ident_pays'] ?? '')); ?>">✏️</button>
                         </td>
                         <td><?php echo esc_html((string) $t['dropbox_path']); ?></td>
                         <td><?php echo esc_html((string) $t['deposited_at']); ?></td>
                         <td><?php echo esc_html((string) $t['updated_at']); ?></td>
                         <td>
-                            <button type="submit" form="<?php echo esc_attr($clp_row_id); ?>" class="button button-small" title="Enregistrer cette ligne (case « sélection » + champs d'identité saisis)">✔️ Enregistrer</button>
+                            <button type="submit" form="<?php echo esc_attr($clp_row_id); ?>" class="button button-small" title="Enregistrer la coche « sélection » de cette ligne">✔️</button>
                             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;" onsubmit="return confirm('Supprimer ce ticket de la base (le fichier Dropbox n\'est PAS supprimé) ?');">
                                 <input type="hidden" name="action" value="clp_admin_delete_ticket">
                                 <input type="hidden" name="ticket" value="<?php echo esc_attr((string) $t['ticket']); ?>">
@@ -397,6 +416,66 @@ class CLP_Admin
                 </div>
             <?php endif; ?>
 
+            <style>
+            .clp-modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 100000; }
+            .clp-modal-backdrop.clp-open { display: flex; }
+            .clp-modal { background: #fff; border-radius: 10px; padding: 1.2rem 1.4rem; width: min(560px, 92vw); max-height: 85vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+            .clp-modal h3 { margin-top: 0; }
+            .clp-modal .clp-modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+            .clp-modal label { font-size: .8rem; color: #555; display: block; }
+            .clp-modal input[type=text] { width: 100%; }
+            .clp-modal .clp-modal-actions { margin-top: 12px; display: flex; gap: 8px; align-items: center; }
+            </style>
+
+            <div class="clp-modal-backdrop" id="clp-ident-backdrop">
+                <div class="clp-modal" role="dialog" aria-modal="true" aria-labelledby="clp-ident-title">
+                    <h3 id="clp-ident-title">Identité de la contribution — ticket <code id="clp-m-ticket-label"></code></h3>
+                    <form id="clp-ident-form" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                        <input type="hidden" name="action" value="clp_admin_toggle_preselected">
+                        <input type="hidden" name="ticket" id="clp-m-ticket">
+                        <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
+                        <input type="hidden" name="paged" value="<?php echo esc_attr((string) $paged); ?>">
+                        <input type="hidden" name="preselected" id="clp-m-sel" value="0">
+                        <?php wp_nonce_field('clp_admin_toggle_preselected'); ?>
+                        <div class="clp-modal-grid">
+                            <?php foreach (array('prenom' => 'Prénom', 'nom' => 'Nom', 'auteur' => "Nom d'auteur", 'adresse' => 'Adresse', 'cp' => 'Code postal', 'ville' => 'Ville', 'pays' => 'Pays') as $fk => $fl) : ?>
+                                <label><?php echo esc_html($fl); ?>
+                                    <input type="text" name="ident_<?php echo esc_attr($fk); ?>" id="clp-m-<?php echo esc_attr($fk); ?>" maxlength="255">
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="clp-modal-actions">
+                            <button type="submit" class="button button-primary">✔️ Enregistrer l'identité</button>
+                            <button type="button" class="button" id="clp-m-close">Annuler</button>
+                            <span class="description">Saisie admin (infos reçues des auteurs a posteriori) — enregistrée en base, affichée dans le tableau et exportée en CSV.</span>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <script>
+            (function () {
+                var backdrop = document.getElementById('clp-ident-backdrop');
+                if (!backdrop) { return; }
+                var fields = ['prenom', 'nom', 'auteur', 'adresse', 'cp', 'ville', 'pays'];
+                function openModal(btn) {
+                    document.getElementById('clp-m-ticket').value = btn.getAttribute('data-ticket');
+                    document.getElementById('clp-m-ticket-label').textContent = btn.getAttribute('data-ticket');
+                    document.getElementById('clp-m-sel').value = btn.getAttribute('data-sel') === '1' ? '1' : '0';
+                    for (var i = 0; i < fields.length; i++) {
+                        document.getElementById('clp-m-' + fields[i]).value = btn.getAttribute('data-' + fields[i]) || '';
+                    }
+                    backdrop.classList.add('clp-open');
+                }
+                function closeModal() { backdrop.classList.remove('clp-open'); }
+                var btns = document.querySelectorAll('.clp-edit-ident');
+                for (var i = 0; i < btns.length; i++) {
+                    btns[i].addEventListener('click', function () { openModal(this); });
+                }
+                document.getElementById('clp-m-close').addEventListener('click', closeModal);
+                backdrop.addEventListener('click', function (ev) { if (ev.target === backdrop) { closeModal(); } });
+                document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { closeModal(); } });
+            })();
+            </script>
         </div>
         <?php
     }

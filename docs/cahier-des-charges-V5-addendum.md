@@ -70,6 +70,10 @@ code postal, ville, pays).
 la ligne** (infos reçues des auteurs a posteriori), pas lus chez HelloAsso. Ils sont enregistrés **en base**
 lorsqu'on clique sur le bouton **✔️ Enregistrer** en bout de ligne (la case « sélection » reste dans sa propre
 colonne, isolée des champs) ; ils sont affichés en backoffice et exportés tels quels dans le CSV.
+⚙️ **v1.5.14 — allègement du tableau des tickets** (une centaine de contributions attendues) : la ligne n'affiche
+plus les 7 champs d'identité en clair, mais un résumé (prénom + nom) et un bouton **✏️** ouvrant une **fenêtre de
+saisie modale** pré-remplie ; « ✔️ Enregistrer l'identité » enregistre en base. La case « sélection » reste dans
+sa propre colonne isolée (enregistrée par le ✔️ de la ligne).
 
 ## ⚙️ Liste des présélectionnées : habillage (v1.5.12)
 

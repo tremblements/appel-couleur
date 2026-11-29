@@ -164,11 +164,12 @@ Menu admin **Contribalapelle** (`admin.php?page=contribalapelle-suivi`) : journa
 - Bouton **« Exporter les tickets (CSV) »** (section « Tickets et contributions déposées ») : exporte tous les
   tickets de l'appel (`tickets-<theme>-<date>.csv`) avec : Sélection, Ticket, Commande, E-mail, **Prénom, Nom,
   Nom d'auteur, Adresse, Code postal, Ville, Pays**, Sous-catégorie, Code humain, Chemin Dropbox, dates.
-- **Identité saisie par l'admin** : chaque ligne du tableau contient un bloc « Identité » (prénom, nom, nom
-  d'auteur, adresse, CP, ville, pays) rempli manuellement par l'admin (infos reçues des auteurs a posteriori),
-  enregistré **en base** (colonnes `ident_*`) en cliquant sur **✔️️ Enregistrer** en bout de ligne ; la case
-  « Sélection » est dans sa **propre colonne isolée** et marque la présélection visible via `[clp_preselection]`.
-  L'identité enregistrée est affichée en backoffice et exportée telle quelle dans le CSV (aucun appel HelloAsso).
+- **Identité saisie par l'admin (fenêtre de saisie)** : pour éviter des centaines de champs dans le tableau,
+  la ligne n'affiche qu'un **résumé** (prénom + nom, ou ville) et un bouton **✏️** qui ouvre une **fenêtre
+  modale** avec les 7 champs (prénom, nom, nom d'auteur, adresse, CP, ville, pays), pré-remplis. « ✔️ Enregistrer
+  l'identité » enregistre **en base** (colonnes `ident_*`) et revient au tableau. La case « Sélection » reste dans
+  sa **propre colonne isolée**, enregistrée par le ✔️ en bout de ligne. L'identité est affichée en backoffice
+  (résumé) et exportée telle quelle dans le CSV (aucun appel HelloAsso).
 (vérifications et dépôts, réussis ou refusés avec motif) et table des tickets (correspondance commande
 HelloAsso, sous-catégorie, code humain, chemin Dropbox, horodatages), avec **suppression individuelle**
 d'un ticket (utile pour les tests) et bouton **« Purger toutes les données (RGPD) »** à utiliser après la

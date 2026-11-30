@@ -611,30 +611,78 @@ class CLP_HelloAsso
     }
 
     /**
-     * Adresse postale du payeur : d'abord dans le payer de la commande (liste),
-     * puis en secours dans le DÉTAIL de la commande /v5/orders/{id} (payer complet).
+     * Adresse postale du payeur, cherchée dans l'ordre :
+     *  1. payer de la commande (liste ou détail) : address / zipCode / city ;
+     *  2. user de chaque item ;
+     *  3. champs personnalisés des items (la billetterie peut demander
+     *     « Adresse », « Code postal », « Ville » en questions libres — withDetails=true) ;
+     *  4. secours : DÉTAIL de la commande GET /v5/orders/{id} (payer + items complets).
+     * Les échecs du détail sont journalisés (action ha-detail).
      */
     public static function payer_address(array $order): array
     {
         $out = array('address' => '', 'zipCode' => '', 'city' => '');
-        $payer = isset($order['payer']) && is_array($order['payer']) ? $order['payer'] : array();
-        foreach ($out as $k => $v) {
-            if (isset($payer[$k]) && is_string($payer[$k]) && $payer[$k] !== '') {
-                $out[$k] = $payer[$k];
+        if (isset($order['payer']) && is_array($order['payer'])) {
+            self::fill_address_from_payer($out, $order['payer']);
+        }
+        if (isset($order['items']) && is_array($order['items'])) {
+            self::fill_address_from_items($out, $order['items']);
+        }
+        if (($out['address'] === '' || $out['zipCode'] === '' || $out['city'] === '')
+            && isset($order['id']) && (string) $order['id'] !== '') {
+            $detail = self::order_detail((string) $order['id']);
+            if ($detail['error'] === '' && is_array($detail['order'])) {
+                if (isset($detail['order']['payer']) && is_array($detail['order']['payer'])) {
+                    self::fill_address_from_payer($out, $detail['order']['payer']);
+                }
+                if (isset($detail['order']['items']) && is_array($detail['order']['items'])) {
+                    self::fill_address_from_items($out, $detail['order']['items']);
+                }
+            } else {
+                CLP_DB::log('admin', (string) $order['id'], 'warning', 'ha-detail', 'détail de commande illisible : ' . $detail['error']);
             }
         }
-        if (($out['address'] === '' || $out['zipCode'] === '' || $out['city'] === '') && isset($order['id'])) {
-            $detail = self::order_detail((string) $order['id']);
-            if ($detail['error'] === '' && isset($detail['order']['payer']) && is_array($detail['order']['payer'])) {
-                $dp = $detail['order']['payer'];
-                foreach ($out as $k => $v) {
-                    if ($out[$k] === '' && isset($dp[$k]) && is_string($dp[$k]) && $dp[$k] !== '') {
-                        $out[$k] = $dp[$k];
+        return $out;
+    }
+
+    private static function fill_address_from_payer(array &$out, array $payer): void
+    {
+        foreach (array('address', 'zipCode', 'city') as $k) {
+            if ($out[$k] === '' && isset($payer[$k]) && is_string($payer[$k]) && trim($payer[$k]) !== '') {
+                $out[$k] = trim($payer[$k]);
+            }
+        }
+    }
+
+    private static function fill_address_from_items(array &$out, array $items): void
+    {
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            if (isset($item['user']) && is_array($item['user'])) {
+                self::fill_address_from_payer($out, $item['user']);
+            }
+            if (isset($item['customFields']) && is_array($item['customFields'])) {
+                foreach ($item['customFields'] as $cf) {
+                    if (!is_array($cf)) {
+                        continue;
+                    }
+                    $name = isset($cf['name']) && is_string($cf['name']) ? $cf['name'] : '';
+                    $answer = isset($cf['answer']) && is_string($cf['answer']) ? trim($cf['answer']) : '';
+                    if ($name === '' || $answer === '') {
+                        continue;
+                    }
+                    if ($out['address'] === '' && preg_match('/adresse|address/i', $name)) {
+                        $out['address'] = $answer;
+                    } elseif ($out['zipCode'] === '' && preg_match('/code postal|postal|zip/i', $name)) {
+                        $out['zipCode'] = $answer;
+                    } elseif ($out['city'] === '' && preg_match('/ville|city/i', $name)) {
+                        $out['city'] = $answer;
                     }
                 }
             }
         }
-        return $out;
     }
 
     private static function items_of(array $order): array

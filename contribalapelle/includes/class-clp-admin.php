@@ -90,7 +90,17 @@ class CLP_Admin
                 'ville' => $addr['city'],
             );
         }
-        CLP_DB::log('admin', '', 'success', 'export-inscrits', count($rows) . ' inscrit(s) exporté(s) en CSV depuis HelloAsso', $theme);
+        $nb_payants = 0;
+        $nb_addr = 0;
+        foreach ($rows as $r) {
+            if ($r['souscrit'] === 'oui') {
+                $nb_payants++;
+            }
+            if ($r['adresse'] !== '') {
+                $nb_addr++;
+            }
+        }
+        CLP_DB::log('admin', '', 'success', 'export-inscrits', count($rows) . ' inscrit(s) exporté(s) en CSV depuis HelloAsso — ' . $nb_payants . ' payant(s), ' . $nb_addr . ' adresse(s) renseignée(s)', $theme);
 
         $filename = 'inscrits-' . $theme . '-' . CLP_Window::now()->format('Ymd-His') . '.csv';
         nocache_headers();

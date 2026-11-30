@@ -109,3 +109,10 @@ commandes payantes, l'adresse / CP / ville est désormais lue dans le **détail 
 (`GET /v5/orders/{id}`, payer complet, mis en cache 300 s) via `CLP_HelloAsso::order_detail()` +
 `CLP_HelloAsso::payer_address()`.
 
+⚙️ **v1.5.20 — Adresses : lecture multi-sources + diagnostic journalisé** : `payer_address()` cherche désormais
+l'adresse dans le payer de la commande, puis le `user` des items, puis les **champs personnalisés** des items
+(questions « Adresse » / « Code postal » / « Ville » de la billetterie, présentes grâce à `withDetails=true`),
+puis en secours dans le détail `GET /v5/orders/{id}`. Les échecs de détail sont journalisés (`ha-detail`) et le
+journal de l'export indique « N payant(s), M adresse(s) renseignée(s) ».
+
+

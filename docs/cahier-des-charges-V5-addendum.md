@@ -88,3 +88,7 @@ HelloAsso (CSV) » sur la page de suivi de l'appel. Récupère **toutes les comm
 l'appel via l'API v5 (payées ou non, préinscriptions gratuites incluses), dédoublonne les e-mails et exporte
 `inscrits-<theme>-<date>.csv` (E-mail ; Prénom ; Nom ; N° commande ; État ; Date) pour préparer une newsletter
 invitant les inscrits à déposer leur contribution.
+
+⚙️ **v1.5.16 — CSV des inscrits enrichi pour Brevo** : le fichier `inscrits-<theme>-<date>.csv` comporte deux
+colonnes supplémentaires en `oui`/`non`, directement utilisables en formule conditionnelle de remerciement :
+**Souscrit** (commande HelloAsso payée) et **Déposé** (contribution déjà déposée avec cet e-mail pour cet appel).

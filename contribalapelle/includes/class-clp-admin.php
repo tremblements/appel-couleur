@@ -40,6 +40,19 @@ class CLP_Admin
             wp_safe_redirect($back . '&clp_msg=' . rawurlencode('Export inscrits impossible (HelloAsso : ' . $result['error'] . ') — vérifiez la billetterie de cet appel et le bouton « Tester la connexion à la billetterie ».'));
             exit;
         }
+        // E-mails ayant déjà déposé une contribution pour cet appel (table tickets).
+        global $wpdb;
+        $deposited_emails = array();
+        $dep_rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT payer_email FROM " . CLP_DB::tickets_table() . " WHERE theme = %s AND status = 'deposited' AND payer_email <> ''",
+            $theme
+        ), ARRAY_A);
+        if (is_array($dep_rows)) {
+            foreach ($dep_rows as $dr) {
+                $deposited_emails[strtolower(trim((string) $dr['payer_email']))] = true;
+            }
+        }
+
         $seen = array();
         $rows = array();
         foreach ($result['orders'] as $order) {
@@ -59,6 +72,10 @@ class CLP_Admin
                 'commande' => isset($order['id']) ? (string) $order['id'] : '',
                 'etat' => isset($order['state']) ? (string) $order['state'] : '',
                 'date' => isset($order['date']) ? (string) $order['date'] : '',
+                // "Souscrit" = commande payée (Authorized/Processed) — pour la formule de remerciement Brevo.
+                'souscrit' => CLP_HelloAsso::order_paid($order) ? 'oui' : 'non',
+                // "Déposé" = une contribution a déjà été déposée avec cet e-mail pour cet appel.
+                'depose' => isset($deposited_emails[$email]) ? 'oui' : 'non',
             );
         }
         CLP_DB::log('admin', '', 'success', 'export-inscrits', count($rows) . ' inscrit(s) exporté(s) en CSV depuis HelloAsso', $theme);
@@ -72,9 +89,9 @@ class CLP_Admin
             wp_die('Export impossible.');
         }
         fwrite($out, "\xEF\xBB\xBF"); // BOM UTF-8 pour Excel / outils de NL
-        fputcsv($out, array('E-mail', 'Prénom', 'Nom', 'N° commande', 'État', 'Date de commande'), ';', '"', '\\');
+        fputcsv($out, array('E-mail', 'Prénom', 'Nom', 'N° commande', 'État', 'Date de commande', 'Souscrit', 'Déposé'), ';', '"', '\\');
         foreach ($rows as $r) {
-            fputcsv($out, array($r['email'], $r['prenom'], $r['nom'], $r['commande'], $r['etat'], $r['date']), ';', '"', '\\');
+            fputcsv($out, array($r['email'], $r['prenom'], $r['nom'], $r['commande'], $r['etat'], $r['date'], $r['souscrit'], $r['depose']), ';', '"', '\\');
         }
         fclose($out);
         exit;
@@ -349,7 +366,7 @@ class CLP_Admin
                     <button type="submit" class="button" title="Récupère sur HelloAsso toutes les commandes de la billetterie de cet appel (payées ou non, e-mails dédoublonnés) et les exporte en CSV pour préparer une newsletter aux inscrits.">Exporter les e-mails des inscrits HelloAsso (CSV)</button>
                 </form>
             </p>
-            <p class="description">L'export des inscrits lit la billetterie réglée pour l'appel « <?php echo esc_html($theme); ?> » (toutes les commandes, y compris les préinscriptions gratuites ; un e-mail = une ligne). Fichier <code>inscrits-<?php echo esc_html($theme); ?>-&lt;date&gt;.csv</code> : E-mail ; Prénom ; Nom ; N° commande ; État ; Date.</p>
+            <p class="description">L'export des inscrits lit la billetterie réglée pour l'appel « <?php echo esc_html($theme); ?> » (toutes les commandes, y compris les préinscriptions gratuites ; un e-mail = une ligne). Fichier <code>inscrits-<?php echo esc_html($theme); ?>-&lt;date&gt;.csv</code> : E-mail ; Prénom ; Nom ; N° commande ; État ; Date ; <strong>Souscrit</strong> (commande payée : oui/non) ; <strong>Déposé</strong> (contribution déjà déposée pour cet e-mail : oui/non) — colonnes oui/non directement utilisables en formule conditionnelle dans Brevo.</p>
 
             <h2>Tickets et contributions déposées — appel « <?php echo esc_html($theme); ?> »</h2>
             <p>

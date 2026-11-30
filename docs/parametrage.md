@@ -166,7 +166,11 @@ Menu admin **Contribalapelle** (`admin.php?page=contribalapelle-suivi`) : journa
   purge RGPD) : interroge l'API HelloAsso v5 de la billetterie de l'appel (**toutes les commandes, payées ou
   non** — les préinscriptions gratuites comptent comme inscrits ; e-mails dédoublonnés, un e-mail = une ligne)
   et exporte `inscrits-<theme>-<date>.csv` (UTF-8 BOM, `;`) : **E-mail ; Prénom ; Nom ; N° commande ; État ; Date
-  de commande** — prêt pour une newsletter d'invitation au dépôt. L'export est journalisé (`export-inscrits`).
+  de commande ; **Souscrit** ; **Déposé** — prêt pour une newsletter d'invitation au dépôt. L'export est journalisé (`export-inscrits`).
+  - **Souscrit** = `oui`/`non` : la commande HelloAsso est payée (Authorized/Processed) ;
+  - **Déposé** = `oui`/`non` : une contribution a déjà été déposée avec cet e-mail pour cet appel (table tickets).
+  Ces deux colonnes en `oui`/`non` se branchent directement sur une formule conditionnelle Brevo
+  (ex. « Souscrit = oui et Déposé = non » → relance « n'oubliez pas de déposer »).
   tickets de l'appel (`tickets-<theme>-<date>.csv`) avec : Sélection, Ticket, Commande, E-mail, **Prénom, Nom,
   Nom d'auteur, Adresse, Code postal, Ville, Pays**, Sous-catégorie, Code humain, Chemin Dropbox, dates.
 - **Identité saisie par l'admin (fenêtre de saisie)** : pour éviter des centaines de champs dans le tableau,

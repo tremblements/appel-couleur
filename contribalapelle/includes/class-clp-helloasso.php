@@ -461,7 +461,7 @@ class CLP_HelloAsso
         return (string) $body['access_token'];
     }
 
-    private static function order_paid(array $order): bool
+    public static function order_paid(array $order): bool
     {
         $state = (string) ($order['state'] ?? '');
         if ($state !== '' && $state !== self::ORDER_STATE_OK) {

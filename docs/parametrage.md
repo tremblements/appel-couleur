@@ -168,7 +168,7 @@ Menu admin **Contribalapelle** (`admin.php?page=contribalapelle-suivi`) : journa
   et exporte `inscrits-<theme>-<date>.csv` (UTF-8 BOM, `;`) : **E-mail ; Prénom ; Nom ; N° commande ; État ; Date
   de commande ; Montant payé (€) ; Souscrit ; Déposé ; Adresse ; Code postal ; Ville** — prêt pour une newsletter
   d'invitation au dépôt. L'export est journalisé (`export-inscrits`).
-  - **Montant payé (€)** = montant réellement versé, en euros, 2 décimales, **point décimal** (0.00 si gratuit) — permet de distinguer don et souscription en formule Brevo (ex. montant = tarif souscription vs autre montant = don) ;
+  - **Montant payé (€)** = montant réellement versé, en euros, 2 décimales, **virgule décimale** (format FR : `12,50` est reconnu comme un **nombre** par LibreOffice/Excel à l'import du CSV ; `0,00` si gratuit) — permet de distinguer don et souscription (ex. montant = tarif souscription vs autre montant = don) ;
   - **Souscrit** = `oui`/`non` : de l'argent a réellement été payé pour la commande (montant total > 0 en centimes, états Authorized/Processed) — une préinscription gratuite (montant 0) vaut `non` ;
   - **Déposé** = `oui`/`non` : une contribution a déjà été déposée avec cet e-mail pour cet appel (table tickets) ;
   - **Adresse / Code postal / Ville** = adresse postale du payeur HelloAsso, renseignée **uniquement pour les commandes payantes** (envoi du numéro papier) — cherchée dans le payer de la commande, puis dans le `user` des items, puis dans les **champs personnalisés** des items (questions « Adresse », « Code postal », « Ville » de la billetterie), puis en secours dans le **détail de la commande** `GET /v5/orders/{id}` (cache 300 s). Le journal indique le nombre d'adresses trouvées.

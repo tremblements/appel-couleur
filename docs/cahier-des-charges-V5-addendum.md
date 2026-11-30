@@ -115,4 +115,9 @@ l'adresse dans le payer de la commande, puis le `user` des items, puis les **cha
 puis en secours dans le détail `GET /v5/orders/{id}`. Les échecs de détail sont journalisés (`ha-detail`) et le
 journal de l'export indique « N payant(s), M adresse(s) renseignée(s) ».
 
+⚙️ **v1.5.21 — Montant payé : virgule décimale (format FR)** : la colonne « Montant payé (€) » du CSV des inscrits
+passe du point à la **virgule** (`12,50`, `0,00` si gratuit) pour être reconnue comme un **nombre** à l'import CSV
+dans LibreOffice/Excel en locale française (séparateur `;` + virgule décimale = CSV FR standard).
+
+
 

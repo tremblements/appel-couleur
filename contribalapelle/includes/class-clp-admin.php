@@ -65,6 +65,8 @@ class CLP_Admin
                 continue;
             }
             $seen[$email] = true;
+            // "Souscrit" = commande réellement payante (montant > 0 en centimes + Authorized/Processed) ; préinscription gratuite (amount = 0) = non.
+            $paid = CLP_HelloAsso::order_subscribed($order);
             $rows[] = array(
                 'email' => $email,
                 'prenom' => isset($payer['firstName']) ? (string) $payer['firstName'] : '',
@@ -74,9 +76,15 @@ class CLP_Admin
                 'date' => isset($order['date']) ? (string) $order['date'] : '',
                 // "Souscrit" = commande réellement payante (montant total > 0 en centimes + Authorized/Processed).
                 // Une préinscription gratuite (amount = 0) a des états Authorized/Processed mais rien n'a été payé.
-                'souscrit' => CLP_HelloAsso::order_subscribed($order) ? 'oui' : 'non',
+                // Montant réellement versé, en euros, 2 décimales, point décimal (lisible machine / Brevo) ; 0.00 si gratuit.
+                'montant' => number_format(($paid ? CLP_HelloAsso::order_amount_cents($order) : 0) / 100, 2, '.', ''),
+                'souscrit' => $paid ? 'oui' : 'non',
                 // "Déposé" = une contribution a déjà été déposée avec cet e-mail pour cet appel.
                 'depose' => isset($deposited_emails[$email]) ? 'oui' : 'non',
+                // Adresse postale du payeur, UNIQUEMENT pour les commandes payantes (envoi du numéro papier).
+                'adresse' => $paid && isset($payer['address']) ? (string) $payer['address'] : '',
+                'cp' => $paid && isset($payer['zipCode']) ? (string) $payer['zipCode'] : '',
+                'ville' => $paid && isset($payer['city']) ? (string) $payer['city'] : '',
             );
         }
         CLP_DB::log('admin', '', 'success', 'export-inscrits', count($rows) . ' inscrit(s) exporté(s) en CSV depuis HelloAsso', $theme);
@@ -90,9 +98,9 @@ class CLP_Admin
             wp_die('Export impossible.');
         }
         fwrite($out, "\xEF\xBB\xBF"); // BOM UTF-8 pour Excel / outils de NL
-        fputcsv($out, array('E-mail', 'Prénom', 'Nom', 'N° commande', 'État', 'Date de commande', 'Souscrit', 'Déposé'), ';', '"', '\\');
+        fputcsv($out, array('E-mail', 'Prénom', 'Nom', 'N° commande', 'État', 'Date de commande', 'Montant payé (€)', 'Souscrit', 'Déposé', 'Adresse', 'Code postal', 'Ville'), ';', '"', '\\');
         foreach ($rows as $r) {
-            fputcsv($out, array($r['email'], $r['prenom'], $r['nom'], $r['commande'], $r['etat'], $r['date'], $r['souscrit'], $r['depose']), ';', '"', '\\');
+            fputcsv($out, array($r['email'], $r['prenom'], $r['nom'], $r['commande'], $r['etat'], $r['date'], $r['montant'], $r['souscrit'], $r['depose'], $r['adresse'], $r['cp'], $r['ville']), ';', '"', '\\');
         }
         fclose($out);
         exit;
@@ -367,7 +375,7 @@ class CLP_Admin
                     <button type="submit" class="button" title="Récupère sur HelloAsso toutes les commandes de la billetterie de cet appel (payées ou non, e-mails dédoublonnés) et les exporte en CSV pour préparer une newsletter aux inscrits.">Exporter les e-mails des inscrits HelloAsso (CSV)</button>
                 </form>
             </p>
-            <p class="description">L'export des inscrits lit la billetterie réglée pour l'appel « <?php echo esc_html($theme); ?> » (toutes les commandes, y compris les préinscriptions gratuites ; un e-mail = une ligne). Fichier <code>inscrits-<?php echo esc_html($theme); ?>-&lt;date&gt;.csv</code> : E-mail ; Prénom ; Nom ; N° commande ; État ; Date ; <strong>Souscrit</strong> (commande réellement payante, montant > 0 : oui/non — préinscription gratuite = non) ; <strong>Déposé</strong> (contribution déjà déposée pour cet e-mail : oui/non) — colonnes oui/non directement utilisables en formule conditionnelle dans Brevo.</p>
+            <p class="description">L'export des inscrits lit la billetterie réglée pour l'appel « <?php echo esc_html($theme); ?> » (toutes les commandes, y compris les préinscriptions gratuites ; un e-mail = une ligne). Fichier <code>inscrits-<?php echo esc_html($theme); ?>-&lt;date&gt;.csv</code> : E-mail ; Prénom ; Nom ; N° commande ; État ; Date ; <strong>Montant payé (€)</strong> (2 décimales, point décimal ; 0.00 si gratuit — distingue don et souscription dans Brevo) ; <strong>Souscrit</strong> (montant > 0 : oui/non — préinscription gratuite = non) ; <strong>Déposé</strong> (contribution déjà déposée pour cet e-mail : oui/non) ; <strong>Adresse ; Code postal ; Ville</strong> (du payeur, uniquement pour les commandes payantes — envoi du numéro papier). Colonnes directement utilisables en formule conditionnelle dans Brevo.</p>
 
             <h2>Tickets et contributions déposées — appel « <?php echo esc_html($theme); ?> »</h2>
             <p>

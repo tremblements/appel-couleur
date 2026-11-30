@@ -492,14 +492,11 @@ class CLP_HelloAsso
     }
 
     /**
-     * « Souscrit » (export des inscrits) : de l'argent a réellement été payé pour cette
-     * commande (montant total > 0, en centimes) ET états Authorized/Processed.
-     * Une préinscription GRATUITE a amount = 0 (paiement NoDonation / paymentMeans None)
-     * mais des états Authorized/Processed : order_paid() seul ne suffit pas.
-     * Ne PAS utiliser pour la vérification des billets au dépôt (order_paid y suffit,
-     * les préinscriptions gratuites y restent valides).
+     * Montant total de la commande en centimes : order.amount, sinon meta.amount,
+     * sinon somme des items[].amount + options[].amount (tous en centimes).
+     * 0 pour une préinscription gratuite.
      */
-    public static function order_subscribed(array $order): bool
+    public static function order_amount_cents(array $order): int
     {
         $amount = 0;
         if (isset($order['amount']) && is_numeric($order['amount'])) {
@@ -526,10 +523,20 @@ class CLP_HelloAsso
                 }
             }
         }
-        if ($amount <= 0) {
-            return false;
-        }
-        return self::order_paid($order);
+        return $amount;
+    }
+
+    /**
+     * « Souscrit » (export des inscrits) : de l'argent a réellement été payé pour cette
+     * commande (montant total > 0, en centimes) ET états Authorized/Processed.
+     * Une préinscription GRATUITE a amount = 0 (paiement NoDonation / paymentMeans None)
+     * mais des états Authorized/Processed : order_paid() seul ne suffit pas.
+     * Ne PAS utiliser pour la vérification des billets au dépôt (order_paid y suffit,
+     * les préinscriptions gratuites y restent valides).
+     */
+    public static function order_subscribed(array $order): bool
+    {
+        return self::order_amount_cents($order) > 0 && self::order_paid($order);
     }
 
     private static function items_of(array $order): array

@@ -97,3 +97,8 @@ colonnes supplémentaires en `oui`/`non`, directement utilisables en formule con
 a un **montant réellement payé > 0** (centimes) avec états Authorized/Processed. Auparavant, les préinscriptions
 gratuites (montant 0 mais états Authorized/Processed) comptaient comme « oui ». La vérification des billets au
 dépôt (`order_paid`) est inchangée : les préinscriptions gratuites restent valides pour déposer.
+
+⚙️ **v1.5.18 — CSV des inscrits : montant payé et adresse postale des payants** : le fichier `inscrits-<theme>-<date>.csv`
+gagne une colonne **Montant payé (€)** (euros, 2 décimales, point décimal ; 0.00 si préinscription gratuite) pour
+remercier différemment don et souscription dans Brevo, et trois colonnes **Adresse ; Code postal ; Ville** (du payeur
+HelloAsso), renseignées **uniquement pour les commandes payantes** — utiles pour l'envoi postal du numéro.

@@ -102,3 +102,10 @@ dépôt (`order_paid`) est inchangée : les préinscriptions gratuites restent v
 gagne une colonne **Montant payé (€)** (euros, 2 décimales, point décimal ; 0.00 si préinscription gratuite) pour
 remercier différemment don et souscription dans Brevo, et trois colonnes **Adresse ; Code postal ; Ville** (du payeur
 HelloAsso), renseignées **uniquement pour les commandes payantes** — utiles pour l'envoi postal du numéro.
+
+⚙️ **v1.5.19 — Correction des adresses vides dans le CSV des inscrits** : le `payer` renvoyé par la
+**liste** des commandes HelloAsso est allégé (e-mail, prénom, nom) et ne contient pas l'adresse. Pour les
+commandes payantes, l'adresse / CP / ville est désormais lue dans le **détail de la commande**
+(`GET /v5/orders/{id}`, payer complet, mis en cache 300 s) via `CLP_HelloAsso::order_detail()` +
+`CLP_HelloAsso::payer_address()`.
+

@@ -171,7 +171,7 @@ Menu admin **Contribalapelle** (`admin.php?page=contribalapelle-suivi`) : journa
   - **Montant payé (€)** = montant réellement versé, en euros, 2 décimales, **point décimal** (0.00 si gratuit) — permet de distinguer don et souscription en formule Brevo (ex. montant = tarif souscription vs autre montant = don) ;
   - **Souscrit** = `oui`/`non` : de l'argent a réellement été payé pour la commande (montant total > 0 en centimes, états Authorized/Processed) — une préinscription gratuite (montant 0) vaut `non` ;
   - **Déposé** = `oui`/`non` : une contribution a déjà été déposée avec cet e-mail pour cet appel (table tickets) ;
-  - **Adresse / Code postal / Ville** = adresse postale du payeur HelloAsso, renseignée **uniquement pour les commandes payantes** (envoi du numéro papier).
+  - **Adresse / Code postal / Ville** = adresse postale du payeur HelloAsso, renseignée **uniquement pour les commandes payantes** (envoi du numéro papier) — lue dans le **détail de la commande** `GET /v5/orders/{id}` (le payer de la liste des commandes est allégé : e-mail et nom seulement), avec cache 300 s.
   Ces deux colonnes en `oui`/`non` se branchent directement sur une formule conditionnelle Brevo
   (ex. « Souscrit = oui et Déposé = non » → relance « n'oubliez pas de déposer »).
   tickets de l'appel (`tickets-<theme>-<date>.csv`) avec : Sélection, Ticket, Commande, E-mail, **Prénom, Nom,

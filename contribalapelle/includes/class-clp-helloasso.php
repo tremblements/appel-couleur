@@ -539,6 +539,104 @@ class CLP_HelloAsso
         return self::order_amount_cents($order) > 0 && self::order_paid($order);
     }
 
+    /**
+     * Détail d'une commande : GET /v5/orders/{orderId}.
+     * Le payer de la LISTE des commandes est allégé (email, firstName, lastName) ;
+     * l'adresse complète (address, city, zipCode, country) n'est que dans ce détail.
+     * Résultat mis en cache 300 s (transient par thème + n° commande).
+     */
+    public static function order_detail(string $order_id): array
+    {
+        $out = array('error' => '', 'order' => array());
+        $order_id = trim($order_id);
+        if ($order_id === '') {
+            $out['error'] = 'no-id';
+            return $out;
+        }
+        $cache_key = 'clp_ha_od_' . md5(self::items_cache_key() . '|' . $order_id);
+        $cached = get_transient($cache_key);
+        if (is_array($cached)) {
+            $out['order'] = $cached;
+            return $out;
+        }
+        $settings = self::settings_ready();
+        if (is_wp_error($settings)) {
+            $out['error'] = 'configuration-incomplete';
+            return $out;
+        }
+        $token = self::get_access_token();
+        if (is_wp_error($token)) {
+            $out['error'] = 'auth-failed';
+            return $out;
+        }
+        $url = untrailingslashit($settings['helloasso_api_url']) . '/orders/' . rawurlencode($order_id);
+        $retried = false;
+        while (true) {
+            $response = wp_remote_get($url, array(
+                'timeout' => 20,
+                'headers' => array(
+                    'Authorization' => 'Bearer ' . $token,
+                    'Accept' => 'application/json',
+                ),
+            ));
+            if (is_wp_error($response)) {
+                $out['error'] = 'network-error';
+                return $out;
+            }
+            $code = wp_remote_retrieve_response_code($response);
+            if ($code === 401 && !$retried) {
+                $retried = true;
+                delete_transient(self::token_cache_key());
+                $token = self::get_access_token();
+                if (is_wp_error($token)) {
+                    $out['error'] = 'auth-failed';
+                    return $out;
+                }
+                continue;
+            }
+            break;
+        }
+        if ($code !== 200) {
+            $out['error'] = 'api-error-' . $code;
+            return $out;
+        }
+        $body = json_decode(wp_remote_retrieve_body($response), true);
+        if (!is_array($body)) {
+            $out['error'] = 'bad-json';
+            return $out;
+        }
+        set_transient($cache_key, $body, 300);
+        $out['order'] = $body;
+        return $out;
+    }
+
+    /**
+     * Adresse postale du payeur : d'abord dans le payer de la commande (liste),
+     * puis en secours dans le DÉTAIL de la commande /v5/orders/{id} (payer complet).
+     */
+    public static function payer_address(array $order): array
+    {
+        $out = array('address' => '', 'zipCode' => '', 'city' => '');
+        $payer = isset($order['payer']) && is_array($order['payer']) ? $order['payer'] : array();
+        foreach ($out as $k => $v) {
+            if (isset($payer[$k]) && is_string($payer[$k]) && $payer[$k] !== '') {
+                $out[$k] = $payer[$k];
+            }
+        }
+        if (($out['address'] === '' || $out['zipCode'] === '' || $out['city'] === '') && isset($order['id'])) {
+            $detail = self::order_detail((string) $order['id']);
+            if ($detail['error'] === '' && isset($detail['order']['payer']) && is_array($detail['order']['payer'])) {
+                $dp = $detail['order']['payer'];
+                foreach ($out as $k => $v) {
+                    if ($out[$k] === '' && isset($dp[$k]) && is_string($dp[$k]) && $dp[$k] !== '') {
+                        $out[$k] = $dp[$k];
+                    }
+                }
+            }
+        }
+        return $out;
+    }
+
     private static function items_of(array $order): array
     {
         $items = isset($order['items']) && is_array($order['items']) ? $order['items'] : array();

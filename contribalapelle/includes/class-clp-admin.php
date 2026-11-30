@@ -67,6 +67,9 @@ class CLP_Admin
             $seen[$email] = true;
             // "Souscrit" = commande réellement payante (montant > 0 en centimes + Authorized/Processed) ; préinscription gratuite (amount = 0) = non.
             $paid = CLP_HelloAsso::order_subscribed($order);
+            // Adresse postale : le payer de la LISTE des commandes est allégé (email/nom) ;
+            // l'adresse complète vient du DÉTAIL de la commande /v5/orders/{id}.
+            $addr = $paid ? CLP_HelloAsso::payer_address($order) : array('address' => '', 'zipCode' => '', 'city' => '');
             $rows[] = array(
                 'email' => $email,
                 'prenom' => isset($payer['firstName']) ? (string) $payer['firstName'] : '',
@@ -82,9 +85,9 @@ class CLP_Admin
                 // "Déposé" = une contribution a déjà été déposée avec cet e-mail pour cet appel.
                 'depose' => isset($deposited_emails[$email]) ? 'oui' : 'non',
                 // Adresse postale du payeur, UNIQUEMENT pour les commandes payantes (envoi du numéro papier).
-                'adresse' => $paid && isset($payer['address']) ? (string) $payer['address'] : '',
-                'cp' => $paid && isset($payer['zipCode']) ? (string) $payer['zipCode'] : '',
-                'ville' => $paid && isset($payer['city']) ? (string) $payer['city'] : '',
+                'adresse' => $addr['address'],
+                'cp' => $addr['zipCode'],
+                'ville' => $addr['city'],
             );
         }
         CLP_DB::log('admin', '', 'success', 'export-inscrits', count($rows) . ' inscrit(s) exporté(s) en CSV depuis HelloAsso', $theme);

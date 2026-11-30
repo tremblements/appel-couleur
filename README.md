@@ -99,6 +99,7 @@ sans toucher au code.
 
 > Évolutions demandées après le « Cahier des charges V4 » (chaque point marqué ⚙️) :
 > voir `docs/cahier-des-charges-V5-addendum.md` (addendum à append au CdC V4).
+> Application back-office « Pourtant le faire » (hors WordPress, PHP + MySQL, sur `www.pourtant.org`) : CdC V1 dans `docs/pourtantlefaire-cahier-des-charges.md` (à recopier dans le nouveau projet dédié).
 
 ## Structure du dépôt
 

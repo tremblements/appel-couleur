@@ -15,6 +15,69 @@ class CLP_Admin
         add_action('admin_post_clp_admin_toggle_preselected', array(__CLASS__, 'toggle_preselected'));
         add_action('admin_post_clp_admin_export_logs', array(__CLASS__, 'export_logs'));
         add_action('admin_post_clp_admin_export_tickets', array(__CLASS__, 'export_tickets'));
+        add_action('admin_post_clp_admin_export_inscrits', array(__CLASS__, 'export_inscrits'));
+    }
+
+    /**
+     * Export CSV des inscrits HelloAsso de l'appel (toutes les commandes de la
+     * billetterie, payées ou non ; e-mails dédoublonnés) — pour préparer une NL.
+     */
+    public static function export_inscrits(): void
+    {
+        check_admin_referer('clp_admin_export_inscrits');
+        if (!current_user_can('manage_options')) {
+            wp_die('Accès refusé.');
+        }
+        $theme = isset($_POST['theme']) ? CLP_Settings::sanitize_code(sanitize_text_field(wp_unslash($_POST['theme']))) : '';
+        $back = self::suivi_url($theme !== '' ? $theme : '');
+        if ($theme === '' || !CLP_Settings::theme_exists($theme)) {
+            wp_safe_redirect(admin_url('admin.php?page=contribalapelle-suivi'));
+            exit;
+        }
+        CLP_Settings::set_current($theme);
+        $result = CLP_HelloAsso::all_orders();
+        if ($result['error'] !== '') {
+            wp_safe_redirect($back . '&clp_msg=' . rawurlencode('Export inscrits impossible (HelloAsso : ' . $result['error'] . ') — vérifiez la billetterie de cet appel et le bouton « Tester la connexion à la billetterie ».'));
+            exit;
+        }
+        $seen = array();
+        $rows = array();
+        foreach ($result['orders'] as $order) {
+            if (!is_array($order)) {
+                continue;
+            }
+            $payer = isset($order['payer']) && is_array($order['payer']) ? $order['payer'] : array();
+            $email = isset($payer['email']) ? strtolower(trim((string) $payer['email'])) : '';
+            if ($email === '' || isset($seen[$email])) {
+                continue;
+            }
+            $seen[$email] = true;
+            $rows[] = array(
+                'email' => $email,
+                'prenom' => isset($payer['firstName']) ? (string) $payer['firstName'] : '',
+                'nom' => isset($payer['lastName']) ? (string) $payer['lastName'] : '',
+                'commande' => isset($order['id']) ? (string) $order['id'] : '',
+                'etat' => isset($order['state']) ? (string) $order['state'] : '',
+                'date' => isset($order['date']) ? (string) $order['date'] : '',
+            );
+        }
+        CLP_DB::log('admin', '', 'success', 'export-inscrits', count($rows) . ' inscrit(s) exporté(s) en CSV depuis HelloAsso', $theme);
+
+        $filename = 'inscrits-' . $theme . '-' . CLP_Window::now()->format('Ymd-His') . '.csv';
+        nocache_headers();
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        $out = fopen('php://output', 'w');
+        if ($out === false) {
+            wp_die('Export impossible.');
+        }
+        fwrite($out, "\xEF\xBB\xBF"); // BOM UTF-8 pour Excel / outils de NL
+        fputcsv($out, array('E-mail', 'Prénom', 'Nom', 'N° commande', 'État', 'Date de commande'), ';', '"', '\\');
+        foreach ($rows as $r) {
+            fputcsv($out, array($r['email'], $r['prenom'], $r['nom'], $r['commande'], $r['etat'], $r['date']), ';', '"', '\\');
+        }
+        fclose($out);
+        exit;
     }
 
     /**
@@ -247,6 +310,9 @@ class CLP_Admin
         ?>
         <div class="wrap">
             <h1>Contribalapelle — Suivi des dépôts <span class="clp-version">v<?php echo esc_html(CLP_VERSION); ?></span></h1>
+            <?php if (isset($_GET['clp_msg'])) : ?>
+                <div class="notice notice-info"><p><?php echo esc_html(sanitize_text_field(wp_unslash($_GET['clp_msg']))); ?></p></div>
+            <?php endif; ?>
 
             <?php if (count($calls) > 1) : ?>
                 <form method="get" action="<?php echo esc_url(admin_url('admin.php')); ?>" style="margin: 0.5em 0 1em;">
@@ -276,7 +342,14 @@ class CLP_Admin
                     <?php wp_nonce_field('clp_admin_purge'); ?>
                     <button type="submit" class="button" onclick="return confirm('Supprimer TOUTES les données de l\'appel « <?php echo esc_js($theme); ?> » (tickets + journal de cet appel) ? Opération RGPD, à faire après la publication du numéro.');">Purger les données de cet appel (RGPD)</button>
                 </form>
+                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block; margin-left:0.5em;">
+                    <input type="hidden" name="action" value="clp_admin_export_inscrits">
+                    <input type="hidden" name="theme" value="<?php echo esc_attr($theme); ?>">
+                    <?php wp_nonce_field('clp_admin_export_inscrits'); ?>
+                    <button type="submit" class="button" title="Récupère sur HelloAsso toutes les commandes de la billetterie de cet appel (payées ou non, e-mails dédoublonnés) et les exporte en CSV pour préparer une newsletter aux inscrits.">Exporter les e-mails des inscrits HelloAsso (CSV)</button>
+                </form>
             </p>
+            <p class="description">L'export des inscrits lit la billetterie réglée pour l'appel « <?php echo esc_html($theme); ?> » (toutes les commandes, y compris les préinscriptions gratuites ; un e-mail = une ligne). Fichier <code>inscrits-<?php echo esc_html($theme); ?>-&lt;date&gt;.csv</code> : E-mail ; Prénom ; Nom ; N° commande ; État ; Date.</p>
 
             <h2>Tickets et contributions déposées — appel « <?php echo esc_html($theme); ?> »</h2>
             <p>

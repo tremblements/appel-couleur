@@ -87,6 +87,19 @@ class CLP_HelloAsso
         return $candidates;
     }
 
+    /**
+     * TOUTES les commandes de la billetterie de l'appel courant (pagination complète,
+     * withDetails=true) — utilisé pour l'export des inscrits (NL).
+     */
+    public static function all_orders(): array
+    {
+        $settings = self::settings_ready();
+        if (is_wp_error($settings)) {
+            return array('error' => 'configuration-incomplete', 'orders' => array());
+        }
+        return self::fetch_all_orders($settings);
+    }
+
     public static function missing_config(): array
     {
         $s = CLP_Settings::get();

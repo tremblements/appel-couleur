@@ -82,3 +82,9 @@ sa propre colonne isolée (enregistrée par le ✔️ de la ligne).
 ⚙️ **Texte affiché quand il n'y a pas encore de présélectionnées**, paramétrable par appel
 (« Texte quand aucune présélection ») : s'il est **vide, rien n'est affiché** ; sinon le texte paramétré
 s'affiche **avec la même couleur que la liste** (variables `{theme}`/`{appel}` possibles).
+
+⚙️ **v1.5.15 — Export des inscrits HelloAsso pour la NL** : bouton « Exporter les e-mails des inscrits
+HelloAsso (CSV) » sur la page de suivi de l'appel. Récupère **toutes les commandes** de la billetterie de
+l'appel via l'API v5 (payées ou non, préinscriptions gratuites incluses), dédoublonne les e-mails et exporte
+`inscrits-<theme>-<date>.csv` (E-mail ; Prénom ; Nom ; N° commande ; État ; Date) pour préparer une newsletter
+invitant les inscrits à déposer leur contribution.

@@ -174,12 +174,12 @@ Menu admin **Contribalapelle** (`admin.php?page=contribalapelle-suivi`) : journa
   - **Adresse / Code postal / Ville** = adresse postale du payeur HelloAsso, renseignée **uniquement pour les commandes payantes** (envoi du numéro papier) — cherchée dans le payer de la commande, puis dans le `user` des items, puis dans les **champs personnalisés** des items (questions « Adresse », « Code postal », « Ville » de la billetterie), puis en secours dans le **détail de la commande** `GET /v5/orders/{id}` (cache 300 s). Le journal indique le nombre d'adresses trouvées.
   Ces deux colonnes en `oui`/`non` se branchent directement sur une formule conditionnelle Brevo
   (ex. « Souscrit = oui et Déposé = non » → relance « n'oubliez pas de déposer »).
-  tickets de l'appel (`tickets-<theme>-<date>.csv`) avec : Sélection, Ticket, Commande, E-mail, **Prénom, Nom,
+  tickets de l'appel (`tickets-<theme>-<date>.csv`) avec : Présélection, Ticket, Commande, E-mail, **Prénom, Nom,
   Nom d'auteur, Adresse, Code postal, Ville, Pays**, Sous-catégorie, Code humain, Chemin Dropbox, dates.
 - **Identité saisie par l'admin (fenêtre de saisie)** : pour éviter des centaines de champs dans le tableau,
   la ligne n'affiche qu'un **résumé** (prénom + nom, ou ville) et un bouton **✏️** qui ouvre une **fenêtre
   modale** avec les 7 champs (prénom, nom, nom d'auteur, adresse, CP, ville, pays), pré-remplis. « ✔️ Enregistrer
-  l'identité » enregistre **en base** (colonnes `ident_*`) et revient au tableau. La case « Sélection » reste dans
+  l'identité » enregistre **en base** (colonnes `ident_*`) et revient au tableau. La case « Présélection » reste dans
   sa **propre colonne isolée**, enregistrée par le ✔️ en bout de ligne. L'identité est affichée en backoffice
   (résumé) et exportée telle quelle dans le CSV (aucun appel HelloAsso).
 (vérifications et dépôts, réussis ou refusés avec motif) et table des tickets (correspondance commande

@@ -124,6 +124,12 @@ dans LibreOffice/Excel en locale française (séparateur `;` + virgule décimale
 saisi dans les champs du dépôt / de la vérification reste **noir et lisible** quel que soit le
 thème du site (ex. thème à texte clair sur fond violet).
 
+⚙️ **v1.5.23 — Libellé « Sélection » renommé « Présélection »** dans le backoffice (en-tête de la
+colonne isolée du tableau des tickets, infobulle de la case, en-tête du CSV `tickets-*.csv`, textes
+d'aide). Aucun changement technique : colonne DB `preselected`, action `preselection` et shortcode
+`[clp_preselection]` inchangés.
+
+
 
 
 

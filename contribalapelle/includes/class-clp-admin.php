@@ -149,7 +149,7 @@ class CLP_Admin
             wp_die('Export impossible.');
         }
         fwrite($out, "\xEF\xBB\xBF"); // BOM UTF-8 pour Excel
-        fputcsv($out, array('Sélection', 'Ticket', 'Commande HelloAsso', 'E-mail', 'Prénom', 'Nom', "Nom d'auteur", 'Adresse', 'Code postal', 'Ville', 'Pays', 'Sous-catégorie', 'Code humain', 'Chemin Dropbox', 'Déposé le', 'Mis à jour le'), ';', '"', '\\');
+        fputcsv($out, array('Préselection', 'Ticket', 'Commande HelloAsso', 'E-mail', 'Prénom', 'Nom', "Nom d'auteur", 'Adresse', 'Code postal', 'Ville', 'Pays', 'Sous-catégorie', 'Code humain', 'Chemin Dropbox', 'Déposé le', 'Mis à jour le'), ';', '"', '\\');
         foreach ($rows as $t) {
             $sel = !empty($t['preselected']) ? '1' : '0';
             // Identité = saisie admin enregistrée en base (colonnes ident_*).
@@ -399,11 +399,11 @@ class CLP_Admin
                     <?php wp_nonce_field('clp_admin_export_tickets'); ?>
                     <button type="submit" class="button button-small" title="Exporte tous les tickets de cet appel en CSV, dont les colonnes d'identité saisies par l'admin dans la ligne (prénom, nom, nom d'auteur, adresse, CP, ville, pays) telles qu'enregistrées en base.">Exporter les tickets (CSV)</button>
                 </form>
-                <span class="description">La case « Sélection » (colonne isolée) s'enregistre avec le ✔️ en bout de ligne et marque la présélection visible via [clp_preselection]. L'<strong>identité</strong> (prénom, nom, nom d'auteur, adresse, CP, ville, pays — infos reçues des auteurs a posteriori) se saisit dans une <strong>fenêtre</strong> ouverte par le ✏️ de la ligne, puis enregistrée en base avec ✔️ ; elle est affichée ici (résumé) et exportée dans le CSV.</span>
+                <span class="description">La case « Présélection » (colonne isolée) s'enregistre avec le ✔️ en bout de ligne et marque la présélection visible via [clp_preselection]. L'<strong>identité</strong> (prénom, nom, nom d'auteur, adresse, CP, ville, pays — infos reçues des auteurs a posteriori) se saisit dans une <strong>fenêtre</strong> ouverte par le ✏️ de la ligne, puis enregistrée en base avec ✔️ ; elle est affichée ici (résumé) et exportée dans le CSV.</span>
             </p>
             <table class="widefat striped">
                 <thead>
-                    <tr><th>Ticket</th><th>Commande HelloAsso</th><th>E-mail</th><th>Sous-catégorie</th><th>Code humain</th><th>Sélection</th><th>Identité (saisie admin)</th><th>Chemin Dropbox</th><th>Dépôt</th><th>Mise à jour</th><th>Actions</th></tr>
+                    <tr><th>Ticket</th><th>Commande HelloAsso</th><th>E-mail</th><th>Sous-catégorie</th><th>Code humain</th><th>Préselection</th><th>Identité (saisie admin)</th><th>Chemin Dropbox</th><th>Dépôt</th><th>Mise à jour</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                 <?php foreach ($tickets as $t) : ?>
@@ -424,7 +424,7 @@ class CLP_Admin
                         <td><?php echo esc_html((string) $t['subcategory']); ?></td>
                         <td><?php echo esc_html((string) ($t['human_code'] ?? '')); ?></td>
                         <td style="text-align:center; vertical-align:middle;">
-                            <input type="checkbox" form="<?php echo esc_attr($clp_row_id); ?>" name="preselected" value="1" <?php checked(!empty($t['preselected'])); ?> title="Sélection = contribution présélectionnée (visible via [clp_preselection])">
+                            <input type="checkbox" form="<?php echo esc_attr($clp_row_id); ?>" name="preselected" value="1" <?php checked(!empty($t['preselected'])); ?> title="Préselection = contribution présélectionnée (visible via [clp_preselection])">
                         </td>
                         <td>
                             <?php

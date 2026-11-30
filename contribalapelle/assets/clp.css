@@ -63,6 +63,18 @@
     margin-bottom: 0.25rem;
 }
 
+/* Champs de formulaire : texte de saisie toujours NOIR, lisible quel que soit
+   le thème du site (ex. texte clair hérité sur fond sombre) */
+.clp-input,
+.clp-file {
+    color: #000 !important;
+    caret-color: #000;
+}
+
+.clp-input::placeholder {
+    color: #666 !important;
+}
+
 .clp-radio {
     display: inline-block;
     margin-right: 1rem;

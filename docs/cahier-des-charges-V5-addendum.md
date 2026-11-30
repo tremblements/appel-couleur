@@ -119,5 +119,11 @@ journal de l'export indique « N payant(s), M adresse(s) renseignée(s) ».
 passe du point à la **virgule** (`12,50`, `0,00` si gratuit) pour être reconnue comme un **nombre** à l'import CSV
 dans LibreOffice/Excel en locale française (séparateur `;` + virgule décimale = CSV FR standard).
 
+⚙️ **v1.5.22 — Champs de formulaire : texte de saisie en noir** : règle CSS dédiée
+(`.clp-input, .clp-file { color:#000 !important }` + placeholder `#666`) pour que le texte
+saisi dans les champs du dépôt / de la vérification reste **noir et lisible** quel que soit le
+thème du site (ex. thème à texte clair sur fond violet).
+
+
 
 

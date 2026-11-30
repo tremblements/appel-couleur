@@ -92,3 +92,8 @@ invitant les inscrits à déposer leur contribution.
 ⚙️ **v1.5.16 — CSV des inscrits enrichi pour Brevo** : le fichier `inscrits-<theme>-<date>.csv` comporte deux
 colonnes supplémentaires en `oui`/`non`, directement utilisables en formule conditionnelle de remerciement :
 **Souscrit** (commande HelloAsso payée) et **Déposé** (contribution déjà déposée avec cet e-mail pour cet appel).
+
+⚙️ **v1.5.17 — Correction de la colonne « Souscrit »** : « Souscrit » vaut désormais `oui` uniquement si la commande
+a un **montant réellement payé > 0** (centimes) avec états Authorized/Processed. Auparavant, les préinscriptions
+gratuites (montant 0 mais états Authorized/Processed) comptaient comme « oui ». La vérification des billets au
+dépôt (`order_paid`) est inchangée : les préinscriptions gratuites restent valides pour déposer.

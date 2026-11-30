@@ -167,7 +167,7 @@ Menu admin **Contribalapelle** (`admin.php?page=contribalapelle-suivi`) : journa
   non** — les préinscriptions gratuites comptent comme inscrits ; e-mails dédoublonnés, un e-mail = une ligne)
   et exporte `inscrits-<theme>-<date>.csv` (UTF-8 BOM, `;`) : **E-mail ; Prénom ; Nom ; N° commande ; État ; Date
   de commande ; **Souscrit** ; **Déposé** — prêt pour une newsletter d'invitation au dépôt. L'export est journalisé (`export-inscrits`).
-  - **Souscrit** = `oui`/`non` : la commande HelloAsso est payée (Authorized/Processed) ;
+  - **Souscrit** = `oui`/`non` : de l'argent a réellement été payé pour la commande (montant total > 0 en centimes, états Authorized/Processed) — une préinscription gratuite (montant 0) vaut `non` ;
   - **Déposé** = `oui`/`non` : une contribution a déjà été déposée avec cet e-mail pour cet appel (table tickets).
   Ces deux colonnes en `oui`/`non` se branchent directement sur une formule conditionnelle Brevo
   (ex. « Souscrit = oui et Déposé = non » → relance « n'oubliez pas de déposer »).

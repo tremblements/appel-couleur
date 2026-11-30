@@ -491,6 +491,47 @@ class CLP_HelloAsso
         return false;
     }
 
+    /**
+     * « Souscrit » (export des inscrits) : de l'argent a réellement été payé pour cette
+     * commande (montant total > 0, en centimes) ET états Authorized/Processed.
+     * Une préinscription GRATUITE a amount = 0 (paiement NoDonation / paymentMeans None)
+     * mais des états Authorized/Processed : order_paid() seul ne suffit pas.
+     * Ne PAS utiliser pour la vérification des billets au dépôt (order_paid y suffit,
+     * les préinscriptions gratuites y restent valides).
+     */
+    public static function order_subscribed(array $order): bool
+    {
+        $amount = 0;
+        if (isset($order['amount']) && is_numeric($order['amount'])) {
+            $amount = (int) $order['amount'];
+        }
+        if ($amount <= 0 && isset($order['meta']) && is_array($order['meta'])
+            && isset($order['meta']['amount']) && is_numeric($order['meta']['amount'])) {
+            $amount = (int) $order['meta']['amount'];
+        }
+        if ($amount <= 0 && isset($order['items']) && is_array($order['items'])) {
+            foreach ($order['items'] as $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                if (isset($item['amount']) && is_numeric($item['amount'])) {
+                    $amount += (int) $item['amount'];
+                }
+                if (isset($item['options']) && is_array($item['options'])) {
+                    foreach ($item['options'] as $opt) {
+                        if (is_array($opt) && isset($opt['amount']) && is_numeric($opt['amount'])) {
+                            $amount += (int) $opt['amount'];
+                        }
+                    }
+                }
+            }
+        }
+        if ($amount <= 0) {
+            return false;
+        }
+        return self::order_paid($order);
+    }
+
     private static function items_of(array $order): array
     {
         $items = isset($order['items']) && is_array($order['items']) ? $order['items'] : array();
